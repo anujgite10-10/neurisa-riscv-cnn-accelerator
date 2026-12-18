@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/core-NEORV32%20v1.12.9-A78BFA" alt="NEORV32 v1.12.9">
   <img src="https://img.shields.io/badge/HDL-Verilog%20%2B%20VHDL%20(NEORV32)-F472B6" alt="Verilog, with NEORV32 in VHDL">
   <img src="https://img.shields.io/badge/FPGA-Zynq--7045%20%C2%B7%20ZC706-F97316" alt="Zynq-7045 on the ZC706">
-  <img src="https://img.shields.io/badge/MNIST-19.03%C3%97%20faster%20%C2%B7%2096.7%25%20INT8-34D399" alt="MNIST: 19.03× faster, 96.7 % INT8 accuracy">
+  <img src="https://img.shields.io/badge/MNIST-13.3%C3%97%20faster%20%C2%B7%2096.7%25%20INT8-34D399" alt="MNIST: 13.3× faster, 96.7 % INT8 accuracy">
 </p>
 
 **NeurISA** extends the NEORV32 RISC-V soft-core in two ways:
@@ -13,7 +13,7 @@
 - **14 custom instructions for INT8 inference**, 10 of them four-lane SIMD on packed INT8, decoded and executed by a Custom Functions Unit (CFU) inside the CPU's ALU: multiply-accumulate and dot product, ReLU, max-pool, quantise and dequantise, saturating add, subtract and multiply, absolute value, scale and shift.
 - **A CNN accelerator** in the SoC, memory-mapped through NEORV32's Custom Functions Subsystem (CFS): a 3×3 convolution engine with nine parallel MACs, requantisation, ReLU / leaky ReLU and 2×2 max / average pooling, fed from local weight, feature and output buffers.
 
-**MNIST inference: 19.03× faster on the CNN accelerator than in software** (bit-identical logits in all three modes).
+**MNIST inference: 13.3× faster on the CNN accelerator than in software** (bit-identical logits in all three modes).
 
 <p align="center">
   <img src="docs/ZC706.jpeg" alt="ZC706 board running NeurISA, with a USB-UART adapter wired to PMOD1" width="72%">
@@ -35,7 +35,7 @@
 |---|---|---:|---:|---:|---:|---:|
 | Software | plain C on the RV32 core | 10,429,858 | 208.6 ms | 1.00× | 18 / 20 | 20 / 20 |
 | Custom instructions | VDOT, VQUANT, VRELU, VPOOL | 5,649,556 | 113.0 ms | 1.85× | 18 / 20 | 20 / 20 |
-| **CNN accelerator** | conv layers on the accelerator, dense layer with VDOT | **548,044** | **11.0 ms** | **19.03×** | 18 / 20 | 20 / 20 |
+| **CNN accelerator** | conv layers on the accelerator, dense layer with VDOT | **548,044** | **11.0 ms** | **13.3×** | 18 / 20 | 20 / 20 |
 
 #### Per layer (cycles per digit)
 
@@ -44,13 +44,13 @@
 | conv1 · 28×28×1 → 13×13×8 | 3,776,292 | 2,361,172 | 1.60× | 138,798 | 27.21× |
 | conv2 · 13×13×8 → 5×5×16 | 6,400,406 | 3,248,376 | 1.97× | 369,238 | 17.33× |
 | dense · 400 → 10 | 253,158 | 40,008 | 6.33× | 40,008 | 6.33× |
-| **total** | **10,429,858** | **5,649,556** | **1.85×** | **548,044** | **19.03×** |
+| **total** | **10,429,858** | **5,649,556** | **1.85×** | **548,044** | **13.3×** |
 
 #### CPU multiplier configurations
 
 | CPU configuration | Software | Custom instructions | CNN accelerator |
 |---|---:|---:|---:|
-| Board build: bit-serial multiplier | 10,429,858 cycles · 1.00× | 5,649,556 · 1.85× | 548,044 · **19.03×** |
+| Board build: bit-serial multiplier | 10,429,858 cycles · 1.00× | 5,649,556 · 1.85× | 548,044 · **13.3×** |
 | DSP multiplier (`CPU_FAST_MUL_EN`) | 5,008,330 cycles · 1.00× | 5,431,936 · 0.92× | 547,672 · **9.14×** |
 
 ### Model
