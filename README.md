@@ -1,468 +1,233 @@
-# NeurISA: RISC-V Custom ISA Extensions for CNN/ML Acceleration
+# NeurISA: RISC-V custom instructions for INT8 neural-network kernels
 
-[![RISC-V](https://img.shields.io/badge/RISC--V-RV32IMC%2BXcfu-blue)](https://riscv.org/)
-[![NEORV32](https://img.shields.io/badge/NEORV32-Xcfu%20Extension-green)](https://github.com/stnolting/neorv32)
-[![FPGA](https://img.shields.io/badge/FPGA-Zynq--7000%20ZC--706-orange)](https://www.xilinx.com/products/boards-and-kits/ek-z7-zc706-g.html)
+<p align="center">
+  <img src="https://img.shields.io/badge/ISA-RV32IMC%20%2B%20Xcfu-22D3EE" alt="RV32IMC + Xcfu">
+  <img src="https://img.shields.io/badge/core-NEORV32%20v1.12.9-A78BFA" alt="NEORV32 v1.12.9">
+  <img src="https://img.shields.io/badge/FPGA-Zynq--7045%20%C2%B7%20ZC706-F97316" alt="Zynq-7045 on the ZC706">
+  <img src="https://img.shields.io/badge/HDL-VHDL--2008-F472B6" alt="VHDL-2008">
+</p>
 
-NeurISA extends the NEORV32 RISC-V soft-core processor with custom ISA extensions for hardware-accelerated CNN and ML inference. The implementation combines 12+ custom SIMD instructions with a dedicated CNN acceleration engine targeting the Zynq-7000 ZC706 FPGA board.
+> *Four INT8 lanes in every RISC-V register, on a ZC706.*
 
-## Quick Start
+**NeurISA** adds 14 packed-INT8 instructions to the NEORV32 RISC-V core through its Custom Functions Unit (CFU):
+a four-lane multiply-accumulate and dot product, ReLU, max-pool, saturating add and subtract, multiply,
+absolute value, quantise, scale and shift. The design runs on the Zynq-7000 ZC706 board at 50 MHz and uses
+3,542 LUTs and no DSP slices. On the board's demo, a template-matching digit classifier, the custom
+instructions make the classifier 1.29× faster, measured in a cycle-accurate simulation of the board binary.
 
-| Task | Command |
-|---|---|
-| Build MNIST demo | `make demo` |
-| Run UVM testbenches | `cd tb/uvm && vsim work.cfu_top` |
-| Simulate with GHDL | `powershell -File tb/sim/run_cfu_ghdl.ps1` |
-| Upload to FPGA | Connect UART at 19200 baud, then bootloader |
+<p align="center">
+  <img src="docs/ZC706.jpeg" alt="ZC706 board running NeurISA, with a USB-UART adapter wired to PMOD1" width="34%">
+</p>
+
+<p align="center"><b>Demo video:</b> <a href="https://drive.google.com/file/d/1WF1fo0gC25QvVCmSSvqPZtSnBMPKM1FI/view?usp=drive_link">NeurISA on the ZC706</a></p>
 
 ---
 
-## Architecture Overview
+## 🧩 At a glance
 
-NeurISA extends NEORV32 with three complementary acceleration mechanisms:
+| | |
+|---|---|
+| **Core** | NEORV32 v1.12.9: RV32IMC with Zicntr and Zihpm, bit-serial multiplier and shifter |
+| **Extension** | Xcfu: 10 R-type instructions on custom-0, 4 I-type instructions on custom-1 |
+| **Data** | 32-bit registers as four signed INT8 lanes; 32-bit dot-product results |
+| **Latency** | VMAC and VDOT 2 cycles, pipelined; all other instructions 1 cycle |
+| **Memory** | 64 KB IMEM, 64 KB DMEM, UART bootloader |
+| **Clock** | 50 MHz from the 200 MHz LVDS SYSCLK through an MMCM |
+| **FPGA** | XC7Z045: 3,542 LUTs, 2,344 flip-flops, 34 block RAMs, 0 DSPs; +11.08 ns setup slack |
+| **Speedup** | 1.29× on the template classifier, 1.33× on a 64-element dot product |
+| **I/O** | UART0 at 19,200 baud on PMOD1, 4 LEDs, 4 DIP switches |
+| **CNN engine** | 3×3 convolution, pooling, activation and layer-controller RTL in `rtl/neurisa`; not in the FPGA build |
 
-1. **Custom SIMD Instructions (CFU)** - 12+ packed INT8 operations
-   - Multiply-accumulate (VMAC), dot product (VDOT)
-   - Element-wise operations (ReLU, pooling, quantization)
-   - Latency: 1-2 cycles per instruction
+---
 
-2. **Hardware CNN Engine (CFS)** - Dedicated accelerator substrate
-   - 3×3 convolution unit with 9 parallel INT8 MACs
-   - Configurable ReLU or Leaky ReLU activation
-   - 2×2 max/average pooling
-   - AXI-Lite slave interface for software control
+## ⏱️ Measured speedup
 
-3. **Software Runtime** - Three execution modes
-   - Pure software (reference, portable)
-   - CFU-accelerated (instruction-level speedup)
-   - Hardware-accelerated (subsystem-level speedup)
+<p align="center">
+  <img src="docs/images/neurisa_speedup.png" alt="Speedup of NeurISA over software: 1.29 times on the template classifier, 1.33 times on a 64-element dot product, 0.80 to 0.87 times on 1000-iteration single-instruction loops" width="92%">
+</p>
 
-4. **MNIST Inference Demo** - Complete end-to-end example
-   - Real-time digit recognition
-   - Comparative benchmarking
-   - UART bootloader interface
+| Kernel | Software cycles | NeurISA cycles | Speedup |
+|---|---:|---:|---:|
+| Template classifier, one 8×8 image against 10 templates | 38,652 | 29,875 | **1.29×** |
+| Template classifier, three images | 115,954 | 89,625 | 1.29× |
+| 64-element dot product, 100 calls | 398,908 | 299,308 | 1.33× |
+| VMAC loop, 1,000 iterations | 20,002 | 25,010 | 0.80× |
+| VRELU loop, 1,000 iterations | 20,002 | 25,008 | 0.80× |
+| VADD loop, 1,000 iterations | 21,001 | 25,013 | 0.84× |
+| VMUL loop, 1,000 iterations | 20,002 | 23,010 | 0.87× |
+| VABS loop, 1,000 iterations | 20,002 | 25,008 | 0.80× |
 
-### System Architecture Diagram
+| | |
+|---|---|
+| **Binary** | `neurisa_demo.bin`, built from `sw/app/selftest`, as committed |
+| **Hardware model** | NEORV32 v1.12.9 with `rtl/neurisa/neorv32_cpu_alu_cfu.vhd` and the `neurisa_top` generics, simulated in GHDL 4.1 |
+| **Counter** | the program's own `mcycle` reads, printed over the UART |
+| **Loops** | the software side's products are folded at compile time: 20 cycles per iteration, less than one bit-serial multiply |
+
+---
+
+## 🔭 Architecture
 
 ```mermaid
-%%{init: {'theme': 'dark'}}%%
-graph TB
-    subgraph ZC706["Zynq-7000 ZC706 FPGA Board"]
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328", "lineColor": "#57606a", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
+flowchart TB
+    SYSCLK["<b>200 MHz LVDS SYSCLK</b>"] --> MMCM["MMCM · 50 MHz"]
+
+    subgraph PL["XC7Z045 programmable logic · 50 MHz"]
         direction TB
-        subgraph SOC["NEORV32 SoC"]
-            IF["Instruction<br/>Fetch"] -->|"instr"| DEC["Decode &<br/>Control"]
-            DEC -->|"alu_op"| ALU["ALU / Execution<br/>+ NeurISA CFU"]
-            DEC -->|"ctrl"| REG["Register File<br/>32x32b"]
-            ALU -->|"rs1,rs2 / rd"| REG
-            ALU -->|"addr/data"| LSU["Load-Store<br/>Unit"]
-            LSU <-->|"Wishbone"| MEM["IMEM · DMEM<br/>64KB each"]
-            LSU <-->|"Wishbone"| UART["UART<br/>19200 baud"]
-            LSU <-->|"Wishbone"| GPIO["GPIO<br/>8 I/O"]
+        subgraph CPU["NEORV32 CPU · rv32imc_zicntr_zihpm_xcfu"]
+            direction LR
+            FE["Fetch +<br/>decompressor"] --> CTL["Decode +<br/>control"]
+            CTL --> RF["Register file<br/>32 × 32-bit"]
+            RF --> ALU["Integer ALU<br/>bit-serial MUL/DIV<br/>bit-serial shifter"]
+            RF --> CFU["<b>NeurISA CFU</b><br/>14 instructions<br/>4 × INT8 lanes"]
+            CTL --> LSU["Load/store unit"]
         end
-        subgraph ACC["CNN Accelerator Engine"]
-            AXI["AXI-Lite<br/>Interface"] -->|"config"| CTRL["Layer Controller<br/>FSM"]
-            CTRL -->|"weights/data"| CONV["3x3 Convolution<br/>9 Parallel INT8 MACs"]
-            CONV -->|"feature map"| ACT["ReLU / Leaky ReLU<br/>Activation"]
-            ACT -->|"activated"| POOL["2x2 Max/Avg<br/>Pooling"]
-            CTRL --> PERF["Performance<br/>Counters"]
-        end
-        LSU <-->|"CFS Bridge"| AXI
+        LSU <--> BUS["Bus switch"]
+        BUS <--> IMEM["IMEM · 64 KB"]
+        BUS <--> DMEM["DMEM · 64 KB"]
+        BUS <--> BOOT["Bootloader ROM"]
+        BUS <--> UART["UART0 · 19,200 baud"]
+        BUS <--> GPIO["GPIO"]
+        BUS <--> CFS["CFS · NEORV32 template"]
     end
 
-    style IF fill:#2d2d2d,stroke:#888,color:#fff
-    style DEC fill:#2d2d2d,stroke:#888,color:#fff
-    style ALU fill:#2d2d2d,stroke:#888,color:#fff
-    style REG fill:#2d2d2d,stroke:#888,color:#fff
-    style LSU fill:#2d2d2d,stroke:#888,color:#fff
-    style MEM fill:#2d2d2d,stroke:#888,color:#fff
-    style UART fill:#2d2d2d,stroke:#888,color:#fff
-    style GPIO fill:#2d2d2d,stroke:#888,color:#fff
-    style AXI fill:#2d2d2d,stroke:#888,color:#fff
-    style CTRL fill:#2d2d2d,stroke:#888,color:#fff
-    style CONV fill:#2d2d2d,stroke:#888,color:#fff
-    style ACT fill:#2d2d2d,stroke:#888,color:#fff
-    style POOL fill:#2d2d2d,stroke:#888,color:#fff
-    style PERF fill:#2d2d2d,stroke:#888,color:#fff
+    MMCM --> PL
+    UART <--> PMOD["<b>PMOD1</b> · USB-UART adapter"]
+    GPIO --> LED["<b>LEDs</b>"]
+    DIP["<b>DIP switches</b>"] --> GPIO
+    ENG["CNN engine RTL<br/>3×3 conv · pool · activation · controller"] -.->|"not in this build"| CFS
+
+    classDef pins fill:#eaeef2,stroke:#57606a,color:#1f2328
+    classDef ext fill:#e3eefa,stroke:#1f4e79,color:#1f2328
+    classDef rtl fill:#ffffff,stroke:#8c959f,stroke-dasharray:4 3,color:#57606a
+    class SYSCLK,PMOD,LED,DIP pins
+    class CFU ext
+    class ENG rtl
 ```
 
-### CNN Inference Pipeline
+---
+
+## 🧮 Instruction set
+
+<p align="center">
+  <img src="docs/images/neurisa_formats.png" alt="Bit-field layouts: R-type on the custom-0 opcode 0001011, I-type on the custom-1 opcode 0101011, and a 32-bit register as four INT8 lanes" width="92%">
+</p>
+
+| Instruction | Format | funct3 | funct7 | Operation, i = 0…3 | Cycles |
+|---|---|---|---|---|---:|
+| `VMAC` | R | `000` | `0000000` | rd = Σ rs1[i] · rs2[i] | 2 |
+| `VDOT` | R | `001` | `0000000` | acc += Σ rs1[i] · rs2[i]; rd = acc | 2 |
+| `VRELU` | R | `010` | `0000000` | rd[i] = max(rs1[i], 0) | 1 |
+| `VPOOL` | R | `011` | `0000000` | rd = max(rs1[0], rs1[1], rs1[2], rs1[3]) | 1 |
+| `VQUANT` | R | `100` | `0000000` | rd = sat8(rs1 >> rs2[4:0]) | 1 |
+| `VDEQUANT` | R | `100` | `0000001` | rd = sext(rs1[7:0]) << rs2[4:0] | 1 |
+| `VADD` | R | `101` | `0000000` | rd[i] = sat8(rs1[i] + rs2[i]) | 1 |
+| `VSUB` | R | `101` | `0000001` | rd[i] = sat8(rs1[i] − rs2[i]) | 1 |
+| `VMUL` | R | `110` | `0000000` | rd[i] = low byte of rs1[i] · rs2[i] | 1 |
+| `VABS` | R | `111` | `0000000` | rd[i] = abs(rs1[i]), with −128 → 127 | 1 |
+| `CNN_CFG` | I | `000` | — | cfg[imm[3:0]] = rs1; cfg[15] also loads the VDOT accumulator | 1 |
+| `CNN_STATUS` | I | `001` | — | rd = cfg[imm[3:0]] | 1 |
+| `VSCALE` | I | `010` | — | rd[i] = (rs1[i] · imm[7:0]) >> 8 | 1 |
+| `VSHIFT` | I | `011` | — | rd[i] = rs1[i] >> imm[2:0], arithmetic | 1 |
+
+---
+
+## ⚙️ CFU datapath
 
 ```mermaid
-%%{init: {'theme': 'dark'}}%%
-graph TB
-    IN["Input Image<br/>28x28 INT8"] -->|"pixels"| C1["Conv 3x3<br/>Layer 1<br/>~12 cyc/px"]
-    C1 -->|"feature map"| R1["ReLU<br/>1 cycle"]
-    R1 -->|"activated"| P1["MaxPool 2x2<br/>2 cycles"]
-    P1 -->|"downsampled"| C2["Conv 3x3<br/>Layer 2"]
-    C2 -->|"feature map"| R2["ReLU<br/>1 cycle"]
-    R2 -->|"activated"| P2["MaxPool 2x2<br/>2 cycles"]
-    P2 -->|"flattened"| FC["Dense Layer<br/>128 → 10<br/>~256 cycles"]
-    FC -->|"softmax"| OUT["Output<br/>Digit 0-9"]
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328", "lineColor": "#57606a", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
+flowchart LR
+    OPS["<b>rs1 · rs2</b><br/>four INT8 lanes each"]
 
-    style IN fill:#2d2d2d,stroke:#888,color:#fff
-    style C1 fill:#2d2d2d,stroke:#888,color:#fff
-    style R1 fill:#2d2d2d,stroke:#888,color:#fff
-    style P1 fill:#2d2d2d,stroke:#888,color:#fff
-    style C2 fill:#2d2d2d,stroke:#888,color:#fff
-    style R2 fill:#2d2d2d,stroke:#888,color:#fff
-    style P2 fill:#2d2d2d,stroke:#888,color:#fff
-    style FC fill:#2d2d2d,stroke:#888,color:#fff
-    style OUT fill:#2d2d2d,stroke:#888,color:#fff
+    subgraph MAC["VMAC · VDOT · 2 cycles"]
+        direction LR
+        MUL["4 × 8×8<br/>multipliers"] --> R1["Stage 1<br/>products"] --> ADD["Sum of 4 products<br/>+ VDOT accumulator"] --> R2["Stage 2<br/>result"]
+    end
+
+    subgraph ONE["1 cycle"]
+        direction TB
+        SIMD["VRELU · VPOOL · VADD · VSUB<br/>VMUL · VABS · VSCALE · VSHIFT"]
+        Q["VQUANT · VDEQUANT"]
+        CFG["CNN_CFG · CNN_STATUS<br/>16 × 32-bit registers"]
+    end
+
+    OPS --> MUL
+    OPS --> SIMD
+    OPS --> Q
+    OPS --> CFG
+    R2 --> MUX["Result mux<br/>type · funct3 · funct7"]
+    SIMD --> MUX
+    Q --> MUX
+    CFG --> MUX
+    MUX --> RD["<b>rd · valid</b>"]
+
+    classDef pins fill:#eaeef2,stroke:#57606a,color:#1f2328
+    classDef mac fill:#e3eefa,stroke:#1f4e79,color:#1f2328
+    class OPS,RD pins
+    class MUL,R1,ADD,R2 mac
 ```
 
-> **13.3× speedup** — LeNet-5 in ~150K cycles (HW) vs ~2M cycles (SW)
+---
 
-## Custom Instructions (Xcfu Extension)
+## 🔬 FPGA implementation
 
-Custom instructions use RISC-V standard custom-0 (0001011) and custom-1 (0101011) opcodes. No compiler modifications required; accessed via C macros in `neurisa_intrinsics.h`.
+| Resource | Used | Available | Utilisation |
+|---|---:|---:|---:|
+| Slice LUTs | 3,542 | 218,600 | 1.62% |
+| Slice registers | 2,344 | 437,200 | 0.54% |
+| Block RAM tiles, 36 Kb | 34 | 545 | 6.24% |
+| DSP48E1 | 0 | 900 | 0.00% |
+| MMCM | 1 | 8 | 12.50% |
+| Bonded I/O | 13 | 362 | 3.59% |
 
-### R-Type Instructions: Vector Operations
-
-| Instruction | funct3 | funct7 | Operation | Latency | Example |
-|---|---|---|---|---|---|
-| `VMAC` | `000` | `0000000` | 4×INT8 packed MAC | 2 cyc | `vmac r1, r2, r3` → `r1 += (r2 × r3)` |
-| `VDOT` | `001` | `0000000` | 4×INT8 dot product | 2 cyc | `vdot r1, r2, r3` → `r1 += Σ(r2[i] × r3[i])` |
-| `VRELU` | `010` | `0000000` | Packed ReLU per byte | 1 cyc | `vrelu r1, r2` → 4× `max(0, r2[i])` |
-| `VPOOL` | `011` | `0000000` | Max across 4 bytes | 1 cyc | `vpool r1, r2` → `r1 = max(r2[3:0])` |
-| `VQUANT` | `100` | `0000000` | INT32→INT8 w/ scale | 1 cyc | Quantize with rounding |
-| `VDEQUANT` | `100` | `0000001` | INT8→INT32 w/ scale | 1 cyc | Dequantize, expand range |
-| `VADD` | `101` | `0000000` | Packed INT8 add | 1 cyc | 4× saturating add |
-| `VSUB` | `101` | `0000001` | Packed INT8 subtract | 1 cyc | 4× saturating subtract |
-| `VMUL` | `110` | `0000000` | Packed INT8 multiply | 1 cyc | 4× element-wise product |
-| `VABS` | `111` | `0000000` | Packed INT8 abs value | 1 cyc | `r1 = |r2|` per byte |
-
-**Intrinsics usage:**
-```c
-#include "neurisa_intrinsics.h"
-
-uint32_t a = 0x01020304;  // 4 INT8 values packed
-uint32_t b = 0x05060708;
-uint32_t result = VMAC(a, b);     // 2-cycle result
-result = VRELU(result);            // 1-cycle result
-```
-
-### I-Type Instructions: Configuration and Immediate
-
-| Instruction | funct3 | Operand | Operation |
-|---|---|---|---|
-| `CNN_CFG` | `000` | cfg_data | Write CNN configuration register |
-| `CNN_STATUS` | `001` | — | Read CNN status register |
-| `VSCALE` | `010` | imm[7:0] | Scale packed INT8 by immediate |
-| `VSHIFT` | `011` | imm[4:0] | Arithmetic right shift by immediate |
-
-## CNN Accelerator Engine
-
-Dedicated hardware subsystem for CNN layer computation:
-
-| Feature | Specification |
+| | |
 |---|---|
-| Convolution | 3×3 kernel, 9 parallel INT8 MACs with adder tree |
-| Activation | ReLU or Leaky ReLU, configurable per layer |
-| Pooling | 2×2 max or average pooling |
-| Data Path | INT8 weights & activations, INT32 accumulators |
-| Controller | Layer FSM with automatic sliding-window traversal |
-| Performance Counters | Cycle count, operation count, stall detection |
-| Configuration | Via AXI-Lite memory-mapped registers |
+| **Device** | xc7z045ffg900-2 on the ZC706, Vivado 2025.1 |
+| **Clock** | 50 MHz (20 ns) from the 200 MHz SYSCLK |
+| **Setup** | WNS +11.082 ns; 0 of 7,075 endpoints failing |
+| **Hold** | WHS +0.087 ns |
+| **Worst path** | register file (RAMB36) to the CFU result register: 8.743 ns, 9 logic levels |
+| **On-chip power** | 0.334 W, vectorless: 0.207 W static, 0.127 W dynamic, of which the MMCM is 0.107 W |
 
 ---
 
-## Project Structure
+## 🧪 Verification
 
-```
-ChipMonk/
-├── Makefile                         # Build automation
-├── build_demo.ps1                   # Build script (Windows)
-├── upload_uart.py                   # UART bootloader utility
-│
-├── rtl/                             # RTL Design (VHDL)
-│   ├── neorv32/                     # NEORV32 upstream (submodule)
-│   │   ├── sw/                      # Firmware library
-│   │   ├── rtl/                     # RISC-V core
-│   │   └── docs/                    # Documentation
-│   │
-│   ├── neurisa/                     # NeurISA extensions
-│   │   ├── neorv32_cpu_alu_cfu.vhd  # CFU decoder and ALU
-│   │   ├── neorv32_cfs_cnn.vhd      # CNN accelerator wrapper
-│   │   ├── cnn_conv_engine.vhd      # 3×3 convolution unit
-│   │   ├── cnn_pool_engine.vhd      # Pooling unit
-│   │   ├── cnn_activation.vhd       # ReLU activation
-│   │   └── cnn_controller.vhd       # Layer controller FSM
-│   │
-│   └── top/
-│       └── neurisa_top.vhd          # Top-level for ZC706
-│
-├── tb/                              # Testbenches
-│   ├── sim/
-│   │   ├── run_cfu_ghdl.ps1         # GHDL simulation script
-│   │   ├── cfu_tb_simple.vhd        # CFU testbench
-│   │   └── cnn_tb_simple.vhd        # CNN testbench
-│   │
-│   └── uvm/                         # UVM testbenches
-│       ├── cfu_tb/                  # CFU verification
-│       │   ├── cfu_agent.sv
-│       │   ├── cfu_driver.sv
-│       │   ├── cfu_sequences.sv
-│       │   ├── cfu_scoreboard.sv
-│       │   └── cfu_test.sv
-│       │
-│       └── cnn_tb/                  # CNN verification
-│           ├── cnn_sequences.sv
-│           ├── cnn_test.sv
-│           └── cnn_if.sv
-│
-├── sw/                              # Software
-│   ├── lib/
-│   │   ├── neurisa_cnn.h
-│   │   ├── neurisa_cnn.c
-│   │   └── neurisa_intrinsics.h
-│   │
-│   ├── app/
-│   │   ├── mnist_demo/
-│   │   ├── benchmark/
-│   │   └── selftest/
-│   │
-│   └── tools/
-│       └── image_gen.py
-│
-├── vivado/                          # Vivado project
-│   ├── neurisa_zc706.tcl
-│   ├── constraints/
-│   └── neurisa_zc706/
-│
-└── docs/                            # Documentation
-    └── isa_spec.md
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Vivado 2023.2+** with Zynq-7000 support
-- **RISC-V GCC Toolchain**: `riscv32-unknown-elf-gcc`
-- **FPGA Board**: Zynq-7000 ZC706
-- **Simulation Tools**: GHDL 0.37+ or Mentor Questa/ModelSim
-- **Python 3.8+** for utilities
-
-### Build and Program Flow
-
-**Vivado Synthesis:**
-```bash
-vivado -mode tcl -source vivado/neurisa_zc706.tcl
-```
-
-**Software Build:**
-```bash
-make demo
-```
-
-**FPGA Programming:**
-```bash
-vivado -mode batch -source vivado/neurisa_zc706.tcl -tclargs --program
-python upload_uart.py --port COM3 rtl/neorv32/sw/example/demo_cfu/main.bin
-```
-
----
-
-## Simulation and Verification
-
-### CFU Testing (GHDL)
-
-```bash
-cd tb/sim
-powershell -File run_cfu_ghdl.ps1
-```
-
-Generates waveforms in `work_cfu/cfu_tb.vcd` for analysis with GTKWave or ModelSim.
-
-### UVM Verification
-
-**CFU testbench:**
-```bash
-cd tb/uvm/cfu_tb
-vlog -sv -L uvm cfu_pkg.sv cfu_agent.sv cfu_driver.sv cfu_monitor.sv cfu_scoreboard.sv cfu_sequences.sv cfu_test.sv
-vsim -L uvm work.cfu_top -do "run -all; quit" +UVM_TESTNAME=cfu_full_regression_test
-```
-
-**CNN testbench:**
-```bash
-cd tb/uvm/cnn_tb
-vlog -sv -L uvm cnn_pkg.sv cnn_sequences.sv cnn_test.sv cnn_if.sv
-vsim -L uvm work.cnn_top -do "run -all; quit" +UVM_TESTNAME=cnn_base_test
-```
-
-### Post-Synthesis Simulation
-
-```bash
-vivado -mode tcl -source vivado/neurisa_zc706.tcl -tclargs --synth
-vivado_sim -source vivado/neurisa_zc706/neurisa_zc706.sim/sim_1/behav/compile.f
-```
-
----
-
-## Zynq-7000 ZC706 FPGA Board
-
-![ZC706 FPGA Board](docs/ZC706.jpeg)
-
-### Device Specifications
-
-| Specification | Value |
-|---|---|
-| FPGA Chip | Xilinx Zynq-7000 (Z-7020) |
-| Logic Cells | 65,600 |
-| CLB Slices | 10,350 |
-| Block RAM | 60 × 36-Kbit (2.1 MB total) |
-| DSP Slices | 220 (MACs @ 740 MHz) |
-| Max Clock | 1 GHz (typical design: 100-200 MHz) |
-| Processor | Dual-core ARM Cortex-A9 |
-| I/O Banks | 25 (HR, HD capable) |
-| Power Supply | 1.0V (core), 1.8V (I/O) |
-
-### Connectivity & Interfaces
-
-| I/O | Description | Usage |
+| Check | Tool | Result |
 |---|---|---|
-| UART (J17) | Mini-USB FTDI FT2232 | Bootloader & console |
-| JTAG (J23) | Xilinx Platform Cable | Bitstream program & debug |
-| Ethernet | Gigabit RJ45 | Not used in implementation |
-| DDR3 | 1GB @ 1066 MHz | Not required (BRAM sufficient) |
-| GPIO | 8 user I/O | LED status, pushbutton |
+| CFU unit tests (`tb/sim/cfu_tb_simple.vhd`): VRELU, VADD, VADD saturation, VSUB, VMAC, VPOOL, VMUL, VABS | Vivado xsim | 8 pass, 0 fail |
+| Board self-test (`sw/app/selftest`) | GHDL, NEORV32 v1.12.9, board settings | 16 instruction checks pass; the 5 CFS register checks fail on NEORV32's CFS template |
+| Template classifier: digits 7, 3 and 1 | same run | software and NeurISA both classify all three correctly |
+| CNN CFS testbench (`tb/sim/cnn_tb_simple.vhd`) | Vivado xsim | 9 pass in the committed waveform; needs `neorv32_cfs_cnn.vhd`, which is not in the repository |
+| UVM environments (`tb/uvm`) | Questa | CFU agent, driver, monitor, scoreboard and sequences; CNN interface and base test |
 
-### NeurISA Implementation Resource Utilization
-
-```
-ZC706 Resources Utilized:
-┌─────────────────────────────────────────────┐
-│ Zynq-7020 FPGA                              │
-├─────────────────────────────────────────────┤
-│ NEORV32 SoC (open-source):                  │
-│   ├─ RV32IMC CPU + CFU:      ~3,500 LUTs    │
-│   ├─ Boot ROM (64K):         ~128 BRAM36k   │
-│   ├─ IMEM (64K):             ~128 BRAM36k   │
-│   ├─ DMEM (64K):             ~128 BRAM36k   │
-│   ├─ UART/GPIO/Timers:       ~800 LUTs      │
-│   └─ Interconnect:           ~1,200 LUTs    │
-│                                             │
-│ NeurISA Accelerator (custom):               │
-│   ├─ CNN Conv Engine (9MAC): ~4,200 LUTs    │
-│   ├─ Pooling Engine:         ~800 LUTs      │
-│   ├─ ReLU/Quantize:          ~600 LUTs      │
-│   ├─ Layer Controller FSM:   ~500 LUTs      │
-│   └─ AXI-Lite Wrapper:       ~400 LUTs      │
-│                                             │
-│ Total:   ~11,000 / 65,600 LUTs (~17%)       │
-│ BRAM:    ~384 / 420 kbit (~91%)             │
-│ DSP:     ~9 / 220 slices (~4%)              │
-├─────────────────────────────────────────────┤
-│ Remaining capacity: 54K LUTs for debugging, │
-│ test logic, or future extensions            │
-└─────────────────────────────────────────────┘
-```
-
-### Clock Distribution
-
-```
-┌──────────────┐
-│ 200 MHz Xtal │
-└──────────┬───┘
-           ↓
-      ┌──────────┐     ┌────────┐
-      │ MMCM PLL │────→│  CPU   │ 100 MHz
-      └──────────┘     └────────┘
-           ↓
-           └────────────────────┐
-                                ↓
-                          ┌──────────────┐
-                          │ CNN Engine   │ 100 MHz
-                          └──────────────┘
-```
+<p align="center">
+  <img src="docs/waveforms/cfu_pipeline.jpeg" alt="Vivado simulation of the CFU unit testbench: eight tests pass, with VMAC's result arriving two cycles after its start pulse" width="92%">
+</p>
 
 ---
 
-## Waveforms
+## 🗂️ Repository
 
-NeurISA hardware behavior is captured and verified through simulation waveforms:
-
-### CFU Pipeline Execution
-
-Waveform showing custom instruction pipeline with operand inputs, result bus, and valid signals. Illustrates 1-2 cycle latencies for different instruction types and MAC pipelined behavior.
-
-See: [CFU Pipeline Waveform](docs/waveforms/cfu_pipeline.jpeg)
-
-### CNN Layer Processing
-
-Waveform showing memory-mapped register transactions, layer FSM state transitions, and performance counter increments during CNN convolution and pooling operations. Captures the interaction between software control and hardware execution.
-
-See: [CNN Layer Waveform](docs/waveforms/bus_cnn_activity.jpeg)
-
----
-
-## FPGA Demonstration Video
-
-A demonstration of NeurISA running real-time MNIST digit recognition on the Zynq-7000 ZC706 board is available at:
-
-[Demonstration Video](https://drive.google.com/file/d/1WF1fo0gC25QvVCmSSvqPZtSnBMPKM1FI/view?usp=drive_link)
-
-Key demonstration points:
-- Hardware handshake with LED feedback
-- Real-time CNN inference performance
-- Performance counter output comparing execution modes
-
----
-
-## Performance Benchmarks
-
-### MNIST LeNet-5 Inference
-
-| Metric | Software | CFU | Hardware | Ratio |
-|---|---|---|---|---|
-| Conv 3×3 (per pixel) | ~200 cyc | ~50 cyc | ~12 cyc | 16.7× |
-| ReLU (4 elements) | ~16 cyc | 1 cyc | 1 cyc | 16× |
-| MaxPool 2×2 | ~20 cyc | 1 cyc | 2 cyc | 10× |
-| Dense 128→10 | ~4K cyc | ~1K cyc | ~256 cyc | 15.6× |
-| **LeNet-5 Total** | ~2M cyc | ~500K cyc | ~150K cyc | **13.3×** |
-
-### Power Consumption
-
-| Component | Typical |
+| Path | Contents |
 |---|---|
-| RV32IMC at 100 MHz | 25 mW |
-| CNN accelerator (active) | 35 mW |
-| FPGA fabric | 15 mW |
-| **Total** | **75 mW** |
+| `rtl/neurisa/neorv32_cpu_alu_cfu.vhd` | NeurISA CFU: the 14 custom instructions |
+| `rtl/neurisa/cnn_*.vhd` | CNN engine: 3×3 convolution, pooling, activation, layer controller |
+| `rtl/top/neurisa_top.vhd` | ZC706 top level: MMCM, NEORV32 instance, LEDs, UART on PMOD1 |
+| `rtl/neorv32` | NEORV32 v1.12.9 (submodule) |
+| `sw/lib` | intrinsics (`neurisa_intrinsics.h`) and the CNN layer library (`neurisa_cnn.c`) |
+| `sw/app/selftest` | board demo: instruction checks, template classifier, cycle counts (`neurisa_demo.bin`) |
+| `sw/app/mnist_demo`, `sw/app/benchmark` | LeNet-5-shaped layer pipeline with placeholder weights; benchmark harness |
+| `tb/sim`, `tb/uvm` | VHDL testbenches; UVM environments |
+| `vivado` | build script, ZC706 constraints, Vivado run and reports |
+| `docs` | ISA specification, board photo, waveforms, figures |
 
 ---
 
-## Implementation Status
+## 📚 References
 
-### Completed Components
-
-- Custom opcode definition: 12+ instructions (custom-0/custom-1 opcodes)
-- Instruction decoding and CFU ALU integration
-- Pipelined execution units (2-cycle MAC, 1-cycle SIMD)
-- Toolchain integration via intrinsics
-- Hardware CNN accelerator engine
-- UVM/GHDL testbenches
-- Performance benchmarking framework
-
----
-
-## References
-
-- [NeurISA ISA Specification](docs/isa_spec.md)
-- [NEORV32 Project](https://github.com/stnolting/neorv32)
-- [Zynq-7000 Technical Reference](https://www.xilinx.com/support/documentation/user_guides/ug865-Zynq-7000-Tech-Ref-Manual.pdf)
-- [RISC-V Foundation](https://riscv.org/)
-
----
-
-## License
-
-BSD-3-Clause.
-
----
-
-## Acknowledgments
-
-Built with NEORV32 (Stephan Nolting) and the RISC-V ecosystem.
+1. S. Nolting, *The NEORV32 RISC-V Processor*. https://github.com/stnolting/neorv32
+2. *The NEORV32 RISC-V Processor: Data Sheet*. https://stnolting.github.io/neorv32/
+3. *The RISC-V Instruction Set Manual, Volume I: Unprivileged Architecture*. https://github.com/riscv/riscv-isa-manual
+4. GHDL, an open-source VHDL simulator. https://github.com/ghdl/ghdl
