@@ -6,133 +6,51 @@ description: How to build, simulate, and run the NeurISA project
 
 ## Prerequisites
 
-Install the following tools:
+1. **NEORV32 v1.12.9** sources: `git submodule update --init` (fills `rtl/neorv32`)
+2. **Vivado 2025.1** — synthesis, implementation, xsim, board programming
+3. **xPack riscv-none-elf GCC** — firmware (`make selftest | mnist | bench`)
+4. Optional, for the open-source flow: **Icarus Verilog**, **GHDL ≥ 4.1**, **Verilator ≥ 5**
+5. Optional: **Vitis 2025.1** for the HLS kernel in `hls/`
 
-1. **Xilinx Vivado 2023.2+** — for synthesis, implementation, and FPGA programming
-2. **GHDL** (optional) — for open-source VHDL simulation: https://github.com/ghdl/ghdl/releases
-3. **RISC-V GCC Toolchain** — for compiling software:
-   - Download from: https://github.com/stnolting/riscv-gcc-prebuilt/releases
-   - Or: `choco install riscv-gnu-toolchain` (if using Chocolatey)
-4. **GTKWave** (optional) — for viewing waveforms: https://gtkwave.sourceforge.net/
+## Step 1: Unit testbenches
 
----
-
-## Step 1: Simulate the CFU (Custom Instructions)
-
-### Option A: GHDL (Free, Open-Source)
-
-```powershell
-# From project root
-powershell -ExecutionPolicy Bypass -File tb/sim/run_cfu_ghdl.ps1
+```bash
+sim/run_tests.sh                               # Icarus Verilog
+vivado -mode batch -source vivado/sim.tcl      # Vivado xsim (after Step 2 created the project)
 ```
 
-This will:
-- Analyze the CFU VHDL
-- Create and run a testbench with VRELU, VADD, VMAC, VPOOL tests
-- Generate waveform file at `tb/sim/work_cfu/cfu_tb.ghw`
-- Open with: `gtkwave tb/sim/work_cfu/cfu_tb.ghw`
+## Step 2: Build the bitstream for the ZC-706
 
-### Option B: Vivado Simulator (xsim)
-
-```powershell
-# From project root
-cd vivado
-vivado -mode tcl -source run_sim.tcl
+```bash
+vivado -mode batch -source vivado/neurisa_zc706.tcl
 ```
 
-### Option C: Questa/ModelSim (for UVM testbenches)
+Reports land in `vivado/reports/`, the bitstream in
+`vivado/build/neurisa_zc706/neurisa_zc706.runs/impl_1/neurisa_top.bit`.
 
-```powershell
-# Compile UVM testbench
-cd tb/uvm/cfu_tb
-vlog -sv +incdir+. cfu_pkg.sv cfu_if.sv
-# Run tests
-vsim -c work.cfu_top +UVM_TESTNAME=cfu_full_regression_test -do "run -all; quit"
+## Step 3: Firmware
+
+```bash
+make selftest     # board self-test, sw/app/selftest/neorv32_exe.bin
+make mnist        # MNIST in three modes, sw/app/mnist_demo/neorv32_exe.bin
+make bench        # conv layer benchmark, sw/app/benchmark/neorv32_exe.bin
 ```
 
----
+## Step 4: Program the board and run
 
-## Step 2: Synthesize for Zynq-7000 ZC-706
+1. Program `neurisa_top.bit` from the Vivado Hardware Manager.
+2. USB-UART adapter on PMOD1 (J58): pin 1 = FPGA TX, pin 2 = FPGA RX, 19200 baud 8N1.
+3. Press GPIO_SW_CENTER (reset), then upload: `python upload_uart.py COM4 sw/app/mnist_demo/neorv32_exe.bin`.
 
-### Option A: Automated TCL Script
+## Step 5: Cycle-accurate simulation of the whole SoC
 
-```powershell
-# From project root — runs synthesis + implementation + bitstream
-vivado -mode tcl -source vivado/neurisa_zc706.tcl
+```bash
+sim/run_mnist.sh                    # MNIST benchmark, ~8 minutes
+sim/run_soc.sh neurisa_demo.bin     # any NEORV32 executable
 ```
 
-### Option B: Vivado GUI
+## Step 6: Vitis HLS kernel
 
-1. Open Vivado
-2. Create new project → RTL Project → Part: `xc7z045ffg900-2`
-3. Add sources:
-   - All files from `rtl/neorv32/rtl/core/*.vhd` (set library to `neorv32`)
-   - All files from `rtl/neurisa/*.vhd`
-   - `rtl/top/neurisa_top.vhd` (set as top)
-4. Add constraints: `vivado/constraints/zc706.xdc`
-5. Run Synthesis → Implementation → Generate Bitstream
-
----
-
-## Step 3: Compile Software
-
-```powershell
-# Set up environment (adjust path to your RISC-V toolchain)
-$env:NEORV32_HOME = "C:\Users\Anuj\ChipMonk\rtl\neorv32"
-
-# Copy NeurISA libraries to NEORV32 software framework
-Copy-Item sw/lib/neurisa_intrinsics.h rtl/neorv32/sw/lib/include/
-Copy-Item sw/lib/neurisa_cnn.h rtl/neorv32/sw/lib/include/
-Copy-Item sw/lib/neurisa_cnn.c rtl/neorv32/sw/lib/source/
-
-# Build MNIST demo
-cd sw/app/mnist_demo
-make -C $env:NEORV32_HOME/sw/example/demo_cfu clean_all \
-  APP_SRC="C:/Users/Anuj/ChipMonk/sw/app/mnist_demo/main.c" \
-  APP_INC="-IC:/Users/Anuj/ChipMonk/sw/lib" exe
-
-# Or build benchmark
-cd sw/app/benchmark
-make -C $env:NEORV32_HOME/sw/example/demo_cfu clean_all \
-  APP_SRC="C:/Users/Anuj/ChipMonk/sw/app/benchmark/main.c" \
-  APP_INC="-IC:/Users/Anuj/ChipMonk/sw/lib" exe
+```bash
+vitis-run --mode hls --tcl hls/run_hls.tcl
 ```
-
----
-
-## Step 4: Program FPGA & Run Demo
-
-// turbo-all
-
-1. Connect ZC-706 via USB-JTAG and USB-UART (J17)
-
-2. Program bitstream:
-```powershell
-# In Vivado TCL console
-open_hw_manager
-connect_hw_server
-open_hw_target
-set_property PROGRAM.FILE {vivado/neurisa_zc706/neurisa_zc706.runs/impl_1/neurisa_top.bit} [current_hw_device]
-program_hw_devices
-```
-
-3. Open serial terminal (PuTTY, TeraTerm, or built-in):
-   - Port: COMx (check Device Manager)
-   - Baud: 19200
-   - 8N1
-
-4. In the NEORV32 bootloader menu, press 'u' to upload executable via UART
-
-5. Send the compiled `.bin` file through the terminal
-
-6. Watch the demo output with performance metrics!
-
----
-
-## Step 5: Collect Results
-
-After running, you'll see:
-- **Instruction self-test results** (VMAC, VRELU, VADD, VPOOL)
-- **Inference results** (predicted digit + confidence)
-- **Performance comparison table** (Software vs ISA vs CFS cycles + speedup)
-- **Vivado reports** (utilization, timing, power) in `vivado/neurisa_zc706/reports/`

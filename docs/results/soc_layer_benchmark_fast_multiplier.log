@@ -1,0 +1,8 @@
+
+NeurISA layer benchmark: 8x8x1 conv3x3 -> 6x6x1
+  SOFTWARE  15222 cycles  speedup 1.00x  output matches SOFTWARE
+  ISA_ACCEL 15838 cycles  speedup 0.96x  output matches SOFTWARE
+  CFS_ACCEL 2818 cycles  speedup 5.40x  output matches SOFTWARE
+[DONE]
+SIM: program finished at cycle 140424
+- sim/tb_soc.v:40: Verilog $finish
