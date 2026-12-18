@@ -1,0 +1,15 @@
+# build outputs
+sim/build/
+sw/app/*/build/
+sw/app/*/*.elf
+sw/app/*/*.bin
+sw/app/*/*.asm
+sw/app/*/*.hex
+cnn_conv3x3_hls/
+vivado/xsim/
+vivado/build/
+*.jou
+*.log
+!docs/results/*.log
+!docs/results/**/*.log
+!vivado/reports/*.log

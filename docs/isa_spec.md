@@ -2,7 +2,11 @@
 
 ## 1. Overview
 
-NeurISA defines custom RISC-V instructions for CNN/ML inference acceleration, implemented as the NEORV32 `Xcfu` ISA extension. All instructions use the RISC-V reserved `custom-0` and `custom-1` opcode spaces.
+NeurISA defines 14 custom RISC-V instructions for CNN/ML inference acceleration, implemented as the NEORV32 `Xcfu` ISA extension in `rtl/neurisa/neurisa_cfu.v` (Verilog). All instructions use the RISC-V reserved `custom-0` and `custom-1` opcode spaces. NEORV32 routes both opcodes to the CFU slot of its ALU; the CFU decodes the instruction type, `funct3` and `funct7` and returns the result with a `valid` handshake.
+
+Decode rules:
+- `funct7` is decoded only for `funct3 = 100` and `101`, where `0000001` selects VDEQUANT and VSUB; any other value selects VQUANT and VADD. For the other R-type instructions `funct7` is ignored.
+- I-type `funct3 = 100`…`111` are reserved: the CFU never asserts `valid`, so NEORV32's execution monitor times out and raises an illegal-instruction exception.
 
 ## 2. Instruction Encoding
 
@@ -110,3 +114,43 @@ All SIMD instructions operate on **packed INT8** format:
 ```
 
 Signed INT8 range: -128 to +127. Saturation arithmetic prevents overflow.
+
+## 6. VDOT Accumulator
+
+VDOT adds into a 32-bit accumulator inside the CFU and returns the new value, so a dot product of `n` words is `CNN_CFG(0xF, bias)` followed by `n` VDOT instructions; the last result is the sum. VMAC does not touch the accumulator. Writing `CNN_CFG` register 15 loads the accumulator; `CNN_STATUS(15)` returns the value last written to register 15, not the running sum.
+
+## 7. CNN Accelerator (CFS) Register Map
+
+The CNN accelerator (`rtl/neurisa/neurisa_cfs_cnn.v`) sits in NEORV32's Custom Functions Subsystem at `0xFFEB0000` (`NEORV32_CFS->REG[]` in C). Word accesses only; offsets in bytes.
+
+| Offset | Name | Access | Description |
+|---|---|---|---|
+| `0x00` | CTRL | r/w | `[0]` START (write 1, reads 0), `[1]` RESET (engine and buffer pointers), `[3:2]` activation: `00` ReLU, `01` leaky ReLU, `1x` none, `[4]` POOL_EN, `[5]` POOL_MODE: `0` max, `1` average, `[6]` IRQ_EN |
+| `0x04` | STATUS | r | `[0]` BUSY, `[1]` DONE (cleared by START, RESET or any write to STATUS) |
+| `0x08` | IH | r/w | input height, 3…255 |
+| `0x0C` | IW | r/w | input width, 3…255 |
+| `0x10` | IC | r/w | input channels |
+| `0x14` | OC | r/w | output channels |
+| `0x18` | KS | r | kernel size, always 3 |
+| `0x1C` | STRIDE | r/w | `[1:0]` stride 1…3 (0 means 1), `[2]` padding bit (stored, not implemented) |
+| `0x20` | PERF_CYC | r | cycles of the last layer |
+| `0x24` | PERF_OPS | r | operations of the last layer: 18 per 3×3 patch and input channel |
+| `0x28` | WDATA | w | 4 packed INT8 weights to the weight buffer; pointer += 4 |
+| `0x2C` | FDATA | w | 4 packed INT8 input values to the feature buffer; pointer += 4 |
+| `0x30` | RESULT | r | 4 packed INT8 outputs from output word RADDR; RADDR += 1 |
+| `0x34` | RADDR | r/w | output read pointer, word index |
+| `0x38` | QUANT | r/w | `[4:0]` requantisation shift, reset value 8 |
+| `0x3C` | BDATA | w | one INT32 bias to the bias buffer; pointer += 1 |
+| `0x40` | WADDR | r/w | weight write pointer, bytes |
+| `0x44` | FADDR | r/w | feature write pointer, bytes |
+| `0x48` | BADDR | r/w | bias write pointer, index |
+
+Layer computed for each output channel `oc` and output position:
+
+```
+acc = bias[oc] + Σ_ic Σ_kr Σ_kc  w[oc][ic][kr][kc] · x[ic][r·S + kr][c·S + kc]
+y   = act( sat8( acc >>> shift ) )
+out = y, or the 2×2 max / average of four neighbouring y when POOL_EN = 1
+```
+
+Buffers: weights 4 KB `[oc][ic][3][3]`, input feature map 8 KB `[ic][h][w]`, output feature map 8 KB `[oc][h][w]`, 64 biases. Valid convolution only.
