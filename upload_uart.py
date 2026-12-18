@@ -4,7 +4,7 @@ import time
 
 if len(sys.argv) < 3:
     print("Usage: python upload_uart.py <COM_PORT> <BIN_FILE>")
-    print("Example: python upload_uart.py COM4 neurisa_demo.bin")
+    print("Example: python upload_uart.py COM4 sw/app/selftest/neorv32_exe.bin")
     sys.exit(1)
 
 port = sys.argv[1]
