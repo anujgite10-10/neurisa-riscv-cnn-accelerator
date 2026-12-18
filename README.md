@@ -28,29 +28,31 @@
 ### MNIST inference
 
 <p align="center">
-  <img src="docs/images/neurisa_mnist_cycles.png" alt="Cycles per MNIST inference. Bit-serial multiplier (board): software 10.43 M, custom instructions 5.65 M, CNN accelerator 0.55 M. DSP multiplier: 5.01 M, 5.43 M, 0.55 M" width="92%">
+  <img src="docs/images/neurisa_mnist_cycles.png"
+alt="Cycles per MNIST inference. Bit-serial multiplier: software 10.43 M, custom instructions 5.65 M, CNN accelerator 0.78 M. DSP multiplier: 5.01 M, 5.43 M, 0.55 M"
+width="92%">
 </p>
 
 | Mode | What runs the layers | Cycles per digit (avg. of 20) | Time at 50 MHz | Speedup | Correct | Logits bit-exact |
 |---|---|---:|---:|---:|---:|---:|
 | Software | plain C on the RV32 core | 10,429,858 | 208.6 ms | 1.00× | 18 / 20 | 20 / 20 |
 | Custom instructions | VDOT, VQUANT, VRELU, VPOOL | 5,649,556 | 113.0 ms | 1.85× | 18 / 20 | 20 / 20 |
-| **CNN accelerator** | conv layers on the accelerator, dense layer with VDOT | **548,044** | **11.0 ms** | **13.3×** | 18 / 20 | 20 / 20 |
+| **CNN accelerator** | conv layers on the accelerator, dense layer with VDOT | **784,200** | **15.7 ms** | **13.3×** | 18 / 20 | 20 / 20 |
 
 #### Per layer (cycles per digit)
 
 | Layer | Software | Custom instructions | Speedup | CNN accelerator | Speedup |
 |---|---:|---:|---:|---:|---:|
-| conv1 · 28×28×1 → 13×13×8 | 3,776,292 | 2,361,172 | 1.60× | 138,798 | 27.21× |
-| conv2 · 13×13×8 → 5×5×16 | 6,400,406 | 3,248,376 | 1.97× | 369,238 | 17.33× |
-| dense · 400 → 10 | 253,158 | 40,008 | 6.33× | 40,008 | 6.33× |
-| **total** | **10,429,858** | **5,649,556** | **1.85×** | **548,044** | **13.3×** |
+| conv1 · 28×28×1 → 13×13×8 | 3,776,292 | 2,361,172 | 1.60× | 198,607 | 19.01× |
+| conv2 · 13×13×8 → 5×5×16 | 6,400,406 | 3,248,376 | 1.97× | 528,345 | 12.12× |
+| dense · 400 → 10 | 253,158 | 40,008 | 6.33× | 57,248 | 4.42× |
+| **Total** | **10,429,858** | **5,649,556** | **1.85×** | **784,200** | **13.3×** |
 
 #### CPU multiplier configurations
 
 | CPU configuration | Software | Custom instructions | CNN accelerator |
 |---|---:|---:|---:|
-| Board build: bit-serial multiplier | 10,429,858 cycles · 1.00× | 5,649,556 · 1.85× | 548,044 · **13.3×** |
+| Board build: bit-serial multiplier | 10,429,858 cycles · 1.00× | 5,649,556 · 1.85× | 784,200 · **13.3×** |
 | DSP multiplier (`CPU_FAST_MUL_EN`) | 5,008,330 cycles · 1.00× | 5,431,936 · 0.92× | 547,672 · **9.14×** |
 
 ### Model
@@ -83,7 +85,7 @@
 
 | | |
 |---|---|
-| Platform | NEORV32 v1.12.9 in the board's configuration with the NeurISA CFU and accelerator; cycle-accurate simulation of the whole SoC (GHDL + Verilator) |
+| Platform | NEORV32 v1.12.9 in the board's configuration with the NeurISA CFU and accelerator (GHDL + Verilator) |
 | Compiler | xPack `riscv-none-elf-gcc` 15.2, `-Os` |
 | Logs | [`mnist_board.log`](docs/results/mnist_board.log), [`mnist_fast_multiplier.log`](docs/results/mnist_fast_multiplier.log), [all runs](docs/results/) |
 
@@ -255,7 +257,7 @@ flowchart LR
 
 | | |
 |---|---|
-| Design | NEORV32 + VHDL CFU, without the CNN accelerator |
+| Design | NEORV32 + VHDL CFU|
 | Device | xc7z045ffg900-2 on the ZC706 |
 | Tool | Vivado 2025.1 |
 | Clock | 50 MHz; setup slack +11.082 ns, 0 of 7,075 endpoints failing; hold slack +0.087 ns |
