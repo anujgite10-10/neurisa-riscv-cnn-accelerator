@@ -1,0 +1,48 @@
+
+
+=================================================================
+ NeurISA - MNIST inference on NEORV32 (INT8)
+=================================================================
+network : conv3x3(8)+ReLU+maxpool, conv3x3(16)+ReLU+maxpool, dense(400->10)
+modes   : SW = plain C, ISA = custom instructions, CFS = CNN accelerator
+
+img label |  SW pred   cycles | ISA pred  cycles | CFS pred  cycles
+  0     0  |       0 10436460 |        0  5649559 |        0   548047
+  1     0  |       8 10437599 |        8  5649558 |        8   548046
+  2     0  |       0 10429387 |        0  5649559 |        0   548047
+  3     1  |       1 10421306 |        1  5649558 |        1   548046
+  4     1  |       1 10421014 |        1  5649558 |        1   548046
+  5     2  |       2 10428576 |        2  5649557 |        2   548045
+  6     2  |       2 10431922 |        2  5649558 |        2   548046
+  7     3  |       3 10434279 |        3  5649557 |        3   548045
+  8     3  |       3 10430448 |        3  5649557 |        3   548045
+  9     3  |       3 10432339 |        3  5649557 |        3   548045
+ 10     6  |       6 10430068 |        6  5649554 |        6   548042
+ 11     6  |       6 10428519 |        6  5649557 |        6   548045
+ 12     6  |       6 10428371 |        6  5649556 |        6   548044
+ 13     6  |       6 10429857 |        6  5649556 |        6   548044
+ 14     7  |       7 10431460 |        7  5649556 |        7   548044
+ 15     7  |       7 10429681 |        7  5649556 |        7   548044
+ 16     7  |       7 10427488 |        7  5649555 |        7   548043
+ 17     8  |       8 10429147 |        8  5649555 |        8   548043
+ 18     8  |       5 10425996 |        5  5649556 |        5   548044
+ 19     8  |       8 10433252 |        8  5649557 |        8   548045
+
+per-inference average (cycles)  conv1     conv2     dense     total
+  SW                           3776292   6400406    253158  10429858
+  ISA                          2361172   3248376     40008   5649556
+  CFS                           138798    369238     40008    548044
+
+results
+  SW : 18/20 correct, logits bit-exact with the reference model on 20/20
+  ISA: 18/20 correct, logits bit-exact with the reference model on 20/20
+  CFS: 18/20 correct, logits bit-exact with the reference model on 20/20
+
+speedup over SW (total cycles, 20 digits)
+  ISA: inference 1.85x  (conv1 1.60x, conv2 1.97x, dense 6.33x)
+  CFS: inference 19.03x  (conv1 27.21x, conv2 17.33x, dense 6.33x)
+
+accelerator busy cycles, last digit: conv2 layer 342001 (230400 ops)
+[DONE]
+SIM: program finished at cycle 333314244
+- sim/tb_soc.v:40: Verilog $finish

@@ -4,7 +4,7 @@ Write-Host "============================================" -ForegroundColor Cyan
 Write-Host " NeurISA MNIST Demo - Build Script"
 Write-Host "============================================" -ForegroundColor Cyan
 
-$ProjectRoot = "C:/Users/Anuj/ChipMonk"
+$ProjectRoot = $PSScriptRoot  # repository root
 $NEORV32_HOME = "$ProjectRoot/rtl/neorv32"
 $BUILD = "$ProjectRoot/build_neurisa"
 $INC = "$NEORV32_HOME/sw/lib/include"

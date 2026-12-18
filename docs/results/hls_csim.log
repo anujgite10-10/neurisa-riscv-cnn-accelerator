@@ -1,0 +1,3 @@
+random layers: 300/300 match the reference
+MNIST network: logits bit-exact on 20/20 digits
+PASS

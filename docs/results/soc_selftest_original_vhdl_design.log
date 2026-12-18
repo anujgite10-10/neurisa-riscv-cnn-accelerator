@@ -1,0 +1,131 @@
+Original design (before the Verilog port), for comparison: neurisa_demo.bin on the VHDL CFU
+with NEORV32's template CFS, simulated in GHDL. The five CFS register checks fail because
+the template CFS is not the CNN accelerator; CFU results and cycle counts are identical
+to soc_selftest_neurisa_demo_bin.log.
+-----------------------------------------------------------------------------------------
+rtl/neorv32/rtl/core/neorv32_top.vhd:374:5:@0ms:(assertion note): [NEORV32] The NEORV32 RISC-V Processor (v01.12.09.00), github.com/stnolting/neorv32
+rtl/neorv32/rtl/core/neorv32_top.vhd:383:5:@0ms:(assertion note): [NEORV32] Processor Configuration: CPU (single-core) IMEM-ROM DMEM GPIO UART0 CFS SYSINFO
+rtl/neorv32/rtl/core/neorv32_top.vhd:419:5:@0ms:(assertion warning): [NEORV32] Assuming this is a simulation.
+rtl/neorv32/rtl/core/neorv32_top.vhd:431:5:@0ms:(assertion note): [NEORV32] BOOT_MODE_SELECT 2 - booting IMEM image
+rtl/neorv32/rtl/core/neorv32_cpu.vhd:149:5:@0ms:(assertion note): [NEORV32] CPU ISA: rv32icmx_zca_zicntr_zicsr_zifencei_zihpm_xcfu
+rtl/neorv32/rtl/core/neorv32_cpu.vhd:192:5:@0ms:(assertion note): [NEORV32] CPU tuning options: rf_arch=sram_sync
+rtl/neorv32/rtl/core/neorv32_imem_rom.vhd:42:3:@0ms:(assertion note): [NEORV32] Using default IMEM ROM component (8192 bytes).
+rtl/neorv32/rtl/core/neorv32_dmem_ram.vhd:40:3:@0ms:(assertion note): [NEORV32] Using default DMEM RAM component (65536 bytes).
+
+
+=========================================
+  NeurISA - Full Hardware Demo
+  NEORV32 on Zynq-7000 ZC-706
+=========================================
+
+[OK] NeurISA CFU detected
+
+========== PART 1: ISA SELF-TEST ==========
+
+--- VMAC (4x INT8 MAC) ---
+  [PASS] VMAC([4,3,2,1]*[1,1,1,1]) = 0x0000000a
+  [PASS] VMAC([10,20,30,40]*[1,2,3,4]) = 0x0000012c
+
+--- VRELU (Packed ReLU) ---
+  [INFO] VRELU(7F800AFB) = 0x7f000a00
+
+--- VPOOL (Max Pooling) ---
+  [PASS] VPOOL([4,3,2,1]) = 0x00000004
+  [PASS] VPOOL([10,50,30,20]) = 0x00000032
+
+--- VADD (Saturating Add) ---
+  [PASS] VADD([4,3,2,1]+[1,1,1,1]) = 0x05040302
+
+--- VSUB (Saturating Sub) ---
+  [PASS] VSUB([4,3,2,1]-[1,1,1,1]) = 0x03020100
+
+--- VMUL (Element Multiply) ---
+  [PASS] VMUL([5,4,3,2]*[2,2,2,3]) = 0x0a080606
+
+--- VABS (Absolute Value) ---
+  [INFO] VABS(7F800AFB) = 0x7f7f0a05
+
+--- CFS CNN Registers ---
+  [FAIL] CFS IH = 0x00000000 (exp 0x0000001c)
+  [FAIL] CFS IW = 0x000000ff (exp 0x0000001c)
+  [FAIL] CFS IC = 0x00000000 (exp 0x00000001)
+  [FAIL] CFS OC = 0x00000000 (exp 0x00000006)
+  [FAIL] CFS KS = 0x00000000 (exp 0x00000003)
+
+>> ISA Tests: 16 PASS, 5 FAIL
+
+--- VMAC Throughput ---
+  1000x VMAC: 25016 cycles
+  1000x SW MAC: 21006 cycles
+
+========== PART 2: DIGIT CLASSIFIER ==========
+Method: Template matching (VMAC dot-product)
+
+--- Test: seven (7) ---
+
+        ..######..
+              ####
+            ..##
+          ..##
+        ..##
+        ##..
+
+  SW  -> digit 7 (38652 cyc)
+  ISA -> digit 7 (29875 cyc)
+  Speedup: 1.2x
+
+--- Test: three (3) ---
+
+      ..######..
+            ..##
+        ..####..
+            ..##
+            ..##
+      ..######..
+
+  SW  -> digit 3 (38652 cyc)
+  ISA -> digit 3 (29875 cyc)
+  Speedup: 1.2x
+
+--- Test: one (1) ---
+
+          ..##
+        ..####
+          ..##
+          ..##
+          ..##
+        ..####..
+
+  SW  -> digit 1 (38650 cyc)
+  ISA -> digit 1 (29875 cyc)
+  Speedup: 1.2x
+
+========== PART 3: PERF BENCHMARK ==========
+(1000 iterations each, ISA vs SW baseline)
+
+  VMAC  : ISA 25010 | SW 20002 | 0.7x
+  VRELU : ISA 25008 | SW 20002 | 0.7x
+  VADD  : ISA 25013 | SW 21001 | 0.8x
+  VMUL  : ISA 23010 | SW 20002 | 0.8x
+  VABS  : ISA 25008 | SW 20002 | 0.7x
+
+  64-elem dot product (classifier):
+  DOT64 : ISA 299308 | SW 398908 | 1.3x
+
+=========================================
+          NEURISA DEMO SUMMARY
+=========================================
+  ISA Tests:  16 PASS / 5 FAIL
+  Classifier: 3 images tested
+  Total SW:   115954 cycles
+  Total ISA:  89625 cycles
+  Speedup:    1.2x
+
+  Instructions: VMAC VRELU VPOOL
+    VADD VSUB VMUL VABS
+  CNN Accel:  3x3 Conv + ReLU + Pool
+  Data fmt:   INT8 packed (4-wide SIMD)
+=========================================
+[DEMO COMPLETE]
+SIM: program finished at cycle 2017077
+simulation finished @6566007484289730fs
