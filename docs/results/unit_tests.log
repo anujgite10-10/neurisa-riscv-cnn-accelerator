@@ -1,0 +1,107 @@
+========================================
+ NeurISA CFU - testbench
+========================================
+Directed:
+  [PASS] VRELU [127,-128,10,-5] = 0x7f000a00
+  [PASS] VADD = 0x05040302
+  [PASS] VADD saturation = 0x8000007f
+  [PASS] VSUB = 0x03020100
+  [PASS] VSUB saturation = 0x7f800000
+  [PASS] VMAC [1,2,3,4].[1,1,1,1] = 0x0000000a
+  [PASS] VMAC latency (cycles) = 0x00000002
+  [PASS] VMAC 4 x (-128)^2 = 0x00010000
+  [PASS] VPOOL [30,20,50,10] = 0x00000032
+  [PASS] VPOOL all negative = 0x000000ff
+  [PASS] VMUL = 0x0a080606
+  [PASS] VABS (-128 -> 127) = 0x7f7f0a05
+  [PASS] VQUANT 0x12345 >> 8 -> sat = 0x0000007f
+  [PASS] VQUANT -256 >> 4 = 0x000000f0
+  [PASS] VDEQUANT -16 << 4 = 0xffffff00
+  [PASS] VSCALE x64 >> 8 = 0xe0101f04
+  [PASS] VSHIFT >>> 2 = 0xe0101f04
+  [PASS] CNN_CFG cfg[5] = 0x00000000
+  [PASS] CNN_STATUS cfg[5] = 0xcafef00d
+  [PASS] VDOT 100 + 10 = 0x0000006e
+  [PASS] VDOT 110 + 20 = 0x00000082
+  [PASS] VMAC leaves accumulator = 0x00000004
+  [PASS] VDOT 130 + 1 = 0x00000083
+  [PASS] reserved I-type: no valid = 0x00000000
+Random (20,000 per instruction):
+  [PASS] random operations: mismatches = 0x00000000
+========================================
+ RESULTS: 25 PASS, 0 FAIL
+========================================
+ALL TESTS PASSED
+tb/sim/cfu_tb.v:194: $finish called at 11201320000 (1ps)
+========================================
+ NeurISA CNN accelerator - testbench
+========================================
+Part A: register interface
+  [PASS] IH read-back
+  [PASS] IW read-back
+  [PASS] kernel size fixed at 3
+  [PASS] configuration read-back
+  [PASS] idle before start
+  [PASS] busy after start
+  [PASS] done after the layer
+  [PASS] cycle counter non-zero
+  [PASS] ACK one cycle after the request
+  [PASS] read data zero outside ACK
+  [PASS] idle and DONE cleared after reset
+  [PASS] interrupt with IRQ_EN after DONE
+  [PASS] interrupt cleared by writing STATUS
+Part B: layers against the reference model
+  [PASS] layer 8x8x1->1 s1 pool0/0 act0 >>8: 36 outputs, 803 cycles
+  [PASS] layer 28x28x1->8 s1 pool1/0 act0 >>6: 1352 outputs, 117705 cycles
+  [PASS] layer 13x13x8->16 s1 pool1/0 act0 >>8: 400 outputs, 342001 cycles
+  [PASS] layer 11x9x3->2 s2 pool0/0 act1 >>7: 40 outputs, 3361 cycles
+  [PASS] layer 12x12x2->3 s2 pool1/1 act2 >>5: 12 outputs, 2773 cycles
+  [PASS] layer 10x7x2->2 s3 pool0/0 act2 >>0: 12 outputs, 697 cycles
+  [PASS] layer 2x9x1->1 s1 pool0/0 act0 >>8: 0 outputs, 0 cycles
+  [PASS] layer 4x4x1->1 s1 pool1/0 act0 >>8: 1 outputs, 98 cycles
+  [PASS] layer 13x3x3->3 s1 pool0/1 act0 >>6: 33 outputs, 2773 cycles
+  [PASS] layer 8x18x2->1 s1 pool0/1 act2 >>9: 96 outputs, 5569 cycles
+  [PASS] layer 8x16x2->2 s2 pool1/1 act0 >>9: 6 outputs, 1387 cycles
+  [PASS] layer 15x9x1->4 s1 pool0/0 act1 >>3: 364 outputs, 8049 cycles
+  [PASS] layer 11x9x4->4 s2 pool0/1 act2 >>1: 80 outputs, 8801 cycles
+  [PASS] layer 15x13x2->1 s2 pool1/0 act2 >>7: 9 outputs, 2080 cycles
+  [PASS] layer 15x18x4->1 s1 pool0/1 act1 >>2: 208 outputs, 22881 cycles
+  [PASS] layer 18x17x2->4 s2 pool1/1 act0 >>4: 64 outputs, 14785 cycles
+  [PASS] layer 16x12x1->2 s1 pool0/0 act2 >>7: 280 outputs, 6181 cycles
+  [PASS] layer 13x17x4->4 s1 pool0/1 act2 >>8: 660 outputs, 72601 cycles
+  [PASS] layer 11x12x4->2 s2 pool0/1 act0 >>6: 50 outputs, 5501 cycles
+  [PASS] layer 7x10x3->3 s2 pool0/1 act1 >>7: 36 outputs, 3025 cycles
+  [PASS] layer 16x5x4->3 s1 pool1/1 act0 >>4: 21 outputs, 9220 cycles
+  [PASS] layer 6x10x1->1 s2 pool1/1 act2 >>9: 2 outputs, 185 cycles
+  [PASS] layer 9x11x2->3 s2 pool1/0 act2 >>6: 12 outputs, 2773 cycles
+  [PASS] layer 10x11x1->4 s1 pool1/0 act2 >>9: 64 outputs, 5609 cycles
+  [PASS] layer 13x5x3->2 s1 pool0/0 act0 >>1: 66 outputs, 5545 cycles
+  [PASS] layer 13x14x4->3 s2 pool0/1 act0 >>6: 108 outputs, 11881 cycles
+  [PASS] layer 5x9x1->1 s1 pool1/0 act1 >>1: 3 outputs, 272 cycles
+  [PASS] layer 5x12x2->2 s1 pool1/1 act1 >>4: 10 outputs, 2311 cycles
+  [PASS] layer 4x5x4->3 s1 pool1/0 act2 >>0: 3 outputs, 1318 cycles
+  [PASS] layer 4x6x4->3 s2 pool1/0 act2 >>10: 0 outputs, 0 cycles
+  [PASS] layer 8x17x3->4 s1 pool0/1 act0 >>6: 360 outputs, 30241 cycles
+  [PASS] layer 7x10x3->1 s2 pool0/0 act0 >>11: 12 outputs, 1009 cycles
+  [PASS] layer 12x13x1->1 s1 pool1/1 act1 >>2: 25 outputs, 2186 cycles
+  [PASS] layer 5x8x2->1 s2 pool1/1 act1 >>3: 1 outputs, 232 cycles
+  [PASS] layer 11x18x2->4 s2 pool0/0 act2 >>6: 160 outputs, 9281 cycles
+  [PASS] layer 9x4x1->3 s2 pool0/0 act0 >>11: 12 outputs, 295 cycles
+  [PASS] layer 10x14x4->4 s1 pool1/1 act1 >>4: 96 outputs, 42145 cycles
+  [PASS] layer 17x17x2->2 s2 pool0/1 act2 >>2: 128 outputs, 7425 cycles
+  [PASS] layer 17x8x2->2 s1 pool0/0 act2 >>8: 180 outputs, 10441 cycles
+  [PASS] layer 5x11x4->2 s1 pool1/1 act2 >>2: 8 outputs, 3513 cycles
+  [PASS] layer 6x18x2->3 s1 pool1/1 act0 >>5: 48 outputs, 11089 cycles
+  [PASS] layer 5x3x4->4 s1 pool0/0 act2 >>10: 12 outputs, 1321 cycles
+  [PASS] layer 13x10x4->3 s2 pool1/1 act0 >>7: 18 outputs, 7903 cycles
+  [PASS] layer 12x5x2->2 s1 pool1/1 act0 >>3: 10 outputs, 2311 cycles
+  [PASS] layer 16x17x4->3 s1 pool0/0 act0 >>6: 630 outputs, 69301 cycles
+  [PASS] layer 12x12x4->1 s2 pool0/0 act2 >>5: 25 outputs, 2751 cycles
+  [PASS] layer 11x3x3->4 s1 pool0/1 act0 >>5: 36 outputs, 3025 cycles
+  [PASS] layer 7x9x4->1 s2 pool1/0 act1 >>10: 2 outputs, 879 cycles
+========================================
+ RESULTS: 61 PASS, 0 FAIL
+========================================
+ALL TESTS PASSED
+tb/sim/cnn_cfs_tb.v:290: $finish called at 17682340000 (1ps)
+unit tests: all passed
