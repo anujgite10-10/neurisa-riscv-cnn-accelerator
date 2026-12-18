@@ -1,0 +1,15 @@
+NeurISA - Verilog port vs the original VHDL, lockstep comparison
+=================================================================
+Method: the same stimulus file drives the original VHDL module (GHDL 4.1) and the
+Verilog module (Icarus Verilog 12). Inputs change mid-cycle; result, valid and
+status outputs are sampled every cycle before the rising edge and compared.
+Random stimulus with corner values (0x00, 0x01, 0x7F, 0x80, 0x81, 0xFF, ...),
+occasional resets.
+
+module             cycles    mismatches   notes
+neurisa_cfu        200,000   0            all opcode/funct3/funct7 combinations; VMAC/VDOT pipeline and accumulator,
+                                          CNN_CFG/CNN_STATUS registers; 1,130 VMAC/VDOT completions
+cnn_conv_engine    150,000   0            5,858 convolution results (5,624 distinct values)
+cnn_pool_engine    150,000   0            17,329 pooled results, max and average modes
+cnn_activation     150,000   0            ReLU / leaky ReLU / bypass, packed and scalar;
+                                          5,734 scalar leaky-ReLU cycles with negative input
