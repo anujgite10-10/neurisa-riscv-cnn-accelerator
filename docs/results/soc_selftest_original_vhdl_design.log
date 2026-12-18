@@ -1,7 +1,7 @@
-Original design (before the Verilog port), for comparison: neurisa_demo.bin on the VHDL CFU
+Original design (before the Verilog port), for comparison: the board self-test on the VHDL CFU
 with NEORV32's template CFS, simulated in GHDL. The five CFS register checks fail because
 the template CFS is not the CNN accelerator; CFU results and cycle counts are identical
-to soc_selftest_neurisa_demo_bin.log.
+to soc_selftest.log.
 -----------------------------------------------------------------------------------------
 rtl/neorv32/rtl/core/neorv32_top.vhd:374:5:@0ms:(assertion note): [NEORV32] The NEORV32 RISC-V Processor (v01.12.09.00), github.com/stnolting/neorv32
 rtl/neorv32/rtl/core/neorv32_top.vhd:383:5:@0ms:(assertion note): [NEORV32] Processor Configuration: CPU (single-core) IMEM-ROM DMEM GPIO UART0 CFS SYSINFO

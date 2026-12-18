@@ -16,7 +16,7 @@
 On a real INT8 MNIST network, **the accelerator runs inference 19.03× faster than the same network in software** on the board's CPU configuration. The software, custom-instruction and accelerator paths produce bit-identical logits.
 
 <p align="center">
-  <img src="docs/ZC706.jpeg" alt="ZC706 board running NeurISA, with a USB-UART adapter wired to PMOD1" width="34%">
+  <img src="docs/ZC706.jpeg" alt="ZC706 board running NeurISA, with a USB-UART adapter wired to PMOD1" width="72%">
 </p>
 
 <p align="center"><b>Demo video:</b> <a href="https://drive.google.com/file/d/1WF1fo0gC25QvVCmSSvqPZtSnBMPKM1FI/view?usp=drive_link">NeurISA on the ZC706</a></p>
@@ -82,7 +82,7 @@ With a fast multiplier the custom-instruction path is no faster than plain C: pa
 |---|---:|---:|---:|
 | 8×8×1 → 6×6×1 conv layer, accelerator (`sw/app/benchmark`) | 26,506 | 3,004 | 8.82× |
 | 8×8×1 → 6×6×1 conv layer, custom instructions | 26,506 | 17,140 | 1.55× |
-| Template classifier, 8×8 digit vs 10 templates, VMAC (`neurisa_demo.bin`) | 38,652 | 29,875 | 1.29× |
+| Template classifier, 8×8 digit vs 10 templates, VMAC (`sw/app/selftest`) | 38,652 | 29,875 | 1.29× |
 | 64-element INT8 dot product, VMAC | 398,908 | 299,308 | 1.33× |
 | Single-instruction loops, 1,000 iterations | 20,002 – 21,001 | 23,010 – 25,013 | 0.80 – 0.87× |
 
@@ -262,10 +262,10 @@ The engine computes a patch's nine MACs in one cycle but loads the patch one byt
 | Verilog conv, pool and activation engines vs their VHDL originals, 150,000 cycles each | Icarus Verilog + GHDL | 0 mismatches |
 | CFU testbench `tb/sim/cfu_tb.v`: all 14 instructions, saturation corners, MAC latency, reserved encodings, 240,000 random operations, 20,000-step VDOT chain | Icarus Verilog | 25 / 25 pass |
 | Accelerator testbench `tb/sim/cnn_cfs_tb.v`: register interface, then 48 layers vs a reference model (channels, stride 1–3, pooling, activations, shifts) | Icarus Verilog | 61 / 61 pass |
-| Board binary `neurisa_demo.bin` on the simulated SoC | GHDL + Verilator | 21 / 21 checks pass, same cycle counts as with the VHDL CFU |
+| Board self-test `sw/app/selftest` on the simulated SoC | GHDL + Verilator | 21 / 21 checks pass, same cycle counts as with the VHDL CFU |
 | MNIST in three modes on the simulated SoC | GHDL + Verilator | logits bit-exact with the integer model, 20 / 20 digits |
 | Vitis HLS kernel, C simulation: 300 random layers and the MNIST network | g++ | 300 / 300 match; MNIST logits bit-exact, 20 / 20 |
-| Earlier VHDL design in Vivado: CFU testbench, CFS register testbench | Vivado xsim | 8 / 8, 9 / 9 pass ([waveform](docs/waveforms/cfu_pipeline.jpeg)) |
+| Earlier VHDL design in Vivado: CFU testbench, CFS register testbench | Vivado xsim | 8 / 8, 9 / 9 pass (waveforms: [CFU](docs/waveforms/cfu_pipeline.jpeg), [CFS](docs/waveforms/bus_cnn_activity.jpeg)) |
 
 The logs of these runs are in [`docs/results/`](docs/results/). Run the Verilog testbenches with `sim/run_tests.sh` (Icarus) or, after creating the Vivado project, `vivado -mode batch -source vivado/sim.tcl` (xsim). Each prints `ALL TESTS PASSED`.
 
@@ -283,7 +283,7 @@ Porting to Verilog and integrating the accelerator also fixed bugs in the earlie
 
 ## 🔬 FPGA implementation
 
-These results are from the earlier Vivado 2025.1 build, which held NEORV32 and the VHDL CFU (functionally identical to `neurisa_cfu.v`) and NEORV32's template CFS. The accelerator was not in that build.
+These results are from the earlier Vivado 2025.1 build, which held NEORV32 and the VHDL CFU (functionally identical to `neurisa_cfu.v`) and NEORV32's template CFS. The accelerator was not in that build. Reports: [`docs/results/vivado_earlier_build/`](docs/results/vivado_earlier_build/).
 
 | Resource | Used | Available | Utilisation |
 |---|---:|---:|---:|
@@ -299,7 +299,7 @@ These results are from the earlier Vivado 2025.1 build, which held NEORV32 and t
 | Worst path | register file (RAMB36) to the CFU result register, 8.743 ns |
 | On-chip power | 0.334 W: 0.207 W static, 0.127 W dynamic |
 
-To build the current design with the accelerator, run `vivado -mode batch -source vivado/neurisa_zc706.tcl`. The project is created in `vivado/build/` and the reports go to `vivado/reports/`, including a hierarchical utilisation report with the accelerator's share. The earlier run in `vivado/neurisa_zc706/` is left as it is.
+To build the current design with the accelerator, run `vivado -mode batch -source vivado/neurisa_zc706.tcl`. The project is created in `vivado/build/` and the reports go to `vivado/reports/`, including a hierarchical utilisation report with the accelerator's share.
 
 ---
 
@@ -360,14 +360,13 @@ The board needs a USB-UART adapter on PMOD1 (J58): pin 1 is FPGA TX, pin 2 is FP
 | `rtl/top/` | ZC706 top level (Verilog) and NEORV32 configuration (VHDL) |
 | `rtl/neorv32/` | NEORV32 v1.12.9, git submodule |
 | `tb/sim/` | self-checking Verilog testbenches |
-| `tb/uvm/` | UVM components for the CFU and the CNN interface (Questa); no top-level harness yet |
 | `sw/lib/` | intrinsics (`neurisa_intrinsics.h`) and the CNN runtime (`neurisa_cnn.c`) |
 | `sw/app/` | `selftest` (board demo), `mnist_demo`, `benchmark` |
 | `sw/tools/` | `train_mnist.py`, `image_gen.py` |
 | `sim/` | whole-SoC simulation and firmware build scripts |
 | `hls/` | Vitis HLS convolution kernel |
-| `vivado/` | build and simulation scripts, ZC706 constraints; `neurisa_zc706/` holds the earlier Vivado run |
-| `docs/` | ISA specification, board photo, waveforms, figures, result logs |
+| `vivado/` | build and simulation scripts, ZC706 constraints |
+| `docs/` | ISA specification, board photo, waveforms, figures, result logs, reports of the earlier Vivado build |
 
 ---
 
