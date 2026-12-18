@@ -7,7 +7,6 @@
 #   vivado/build/neurisa_zc706/               project (recreated on every run)
 #   vivado/reports/*.rpt                      utilization, timing, power
 #   vivado/build/neurisa_zc706/neurisa_zc706.runs/impl_1/neurisa_top.bit
-# The earlier VHDL-only run in vivado/neurisa_zc706/ is left untouched.
 #
 # Mixed-language design:
 #   NEORV32 core (VHDL)                  library neorv32, minus the CFU and CFS

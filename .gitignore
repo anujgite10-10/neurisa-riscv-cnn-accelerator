@@ -11,4 +11,5 @@ vivado/build/
 *.jou
 *.log
 !docs/results/*.log
+!docs/results/**/*.log
 !vivado/reports/*.log

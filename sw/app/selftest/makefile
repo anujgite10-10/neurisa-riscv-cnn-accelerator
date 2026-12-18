@@ -1,4 +1,4 @@
-# NeurISA - board self-test and template classifier (neurisa_demo.bin)
+# NeurISA - board self-test and template classifier
 #   make exe      -> neorv32_exe.bin, upload through the NEORV32 bootloader (19200 baud)
 # Uses NEORV32's build system and the xPack riscv-none-elf toolchain.
 NEORV32_HOME ?= ../../../rtl/neorv32
