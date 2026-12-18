@@ -13,7 +13,7 @@
 - **14 custom instructions for INT8 inference**, 10 of them four-lane SIMD on packed INT8, decoded and executed by a Custom Functions Unit (CFU) inside the CPU's ALU: multiply-accumulate and dot product, ReLU, max-pool, quantise and dequantise, saturating add, subtract and multiply, absolute value, scale and shift.
 - **A CNN accelerator** in the SoC, memory-mapped through NEORV32's Custom Functions Subsystem (CFS): a 3×3 convolution engine with nine parallel MACs, requantisation, ReLU / leaky ReLU and 2×2 max / average pooling, fed from local weight, feature and output buffers.
 
-On a real INT8 MNIST network, **the accelerator runs inference 19.03× faster than the same network in software** on the board's CPU configuration. The software, custom-instruction and accelerator paths produce bit-identical logits.
+**MNIST inference: 19.03× faster on the CNN accelerator than in software** (bit-identical logits in all three modes).
 
 <p align="center">
   <img src="docs/ZC706.jpeg" alt="ZC706 board running NeurISA, with a USB-UART adapter wired to PMOD1" width="72%">
@@ -28,18 +28,16 @@ On a real INT8 MNIST network, **the accelerator runs inference 19.03× faster th
 ### MNIST inference
 
 <p align="center">
-  <img src="docs/images/neurisa_mnist_cycles.png" alt="Cycles per MNIST inference: software 10.43 million, custom instructions 5.65 million, CNN accelerator 0.55 million on the board CPU; 5.01, 5.43 and 0.55 million with a fast multiplier" width="92%">
+  <img src="docs/images/neurisa_mnist_cycles.png" alt="Cycles per MNIST inference. Bit-serial multiplier (board): software 10.43 M, custom instructions 5.65 M, CNN accelerator 0.55 M. DSP multiplier: 5.01 M, 5.43 M, 0.55 M" width="92%">
 </p>
 
-The network is a quantised CNN shaped for the accelerator, run on 20 held-out MNIST digits in three modes. The table below averages over those 20 digits, on the board's CPU configuration.
-
-| Mode | What runs the layers | Cycles per digit | Time at 50 MHz | Speedup | Correct | Logits bit-exact |
+| Mode | What runs the layers | Cycles per digit (avg. of 20) | Time at 50 MHz | Speedup | Correct | Logits bit-exact |
 |---|---|---:|---:|---:|---:|---:|
 | Software | plain C on the RV32 core | 10,429,858 | 208.6 ms | 1.00× | 18 / 20 | 20 / 20 |
 | Custom instructions | VDOT, VQUANT, VRELU, VPOOL | 5,649,556 | 113.0 ms | 1.85× | 18 / 20 | 20 / 20 |
 | **CNN accelerator** | conv layers on the accelerator, dense layer with VDOT | **548,044** | **11.0 ms** | **19.03×** | 18 / 20 | 20 / 20 |
 
-Per layer, in cycles per digit:
+#### Per layer (cycles per digit)
 
 | Layer | Software | Custom instructions | Speedup | CNN accelerator | Speedup |
 |---|---:|---:|---:|---:|---:|
@@ -48,18 +46,14 @@ Per layer, in cycles per digit:
 | dense · 400 → 10 | 253,158 | 40,008 | 6.33× | 40,008 | 6.33× |
 | **total** | **10,429,858** | **5,649,556** | **1.85×** | **548,044** | **19.03×** |
 
-Accelerator cycles include moving data over the bus: weights, biases and the feature map in, the output feature map back. The dense layer runs on the CPU with VDOT in both accelerated modes.
-
-How the CPU's multiplier changes the picture: the board's NEORV32 uses its default bit-serial multiplier, which handles one bit per cycle, so every software multiply is slow. With NEORV32's DSP multiplier option (`CPU_FAST_MUL_EN`, not used in the board build), the same firmware measures:
+#### CPU multiplier configurations
 
 | CPU configuration | Software | Custom instructions | CNN accelerator |
 |---|---:|---:|---:|
 | Board build: bit-serial multiplier | 10,429,858 cycles · 1.00× | 5,649,556 · 1.85× | 548,044 · **19.03×** |
-| DSP multiplier (`CPU_FAST_MUL_EN = true`) | 5,008,330 cycles · 1.00× | 5,431,936 · 0.92× | 547,672 · **9.14×** |
+| DSP multiplier (`CPU_FAST_MUL_EN`) | 5,008,330 cycles · 1.00× | 5,431,936 · 0.92× | 547,672 · **9.14×** |
 
-With a fast multiplier the custom-instruction path is no faster than plain C: packing bytes into words for VDOT costs about as much as the multiplies it saves. The accelerator keeps a large lead in both configurations.
-
-### The network and its accuracy
+### Model
 
 | Layer | Output | Weights | Biases | Requantisation |
 |---|---|---:|---:|---|
@@ -76,7 +70,7 @@ With a fast multiplier the custom-instruction path is no faster than plain C: pa
 | Digits in the firmware | 20, a fixed pseudo-random sample of the held-out set; 18 / 20 correct |
 | Training and export | `sw/tools/train_mnist.py` (NumPy) writes `sw/app/mnist_demo/mnist_model.h` |
 
-### Other measurements
+### Other benchmarks (cycles)
 
 | Benchmark | Software | NeurISA | Speedup |
 |---|---:|---:|---:|
@@ -84,20 +78,14 @@ With a fast multiplier the custom-instruction path is no faster than plain C: pa
 | 8×8×1 → 6×6×1 conv layer, custom instructions | 26,506 | 17,140 | 1.55× |
 | Template classifier, 8×8 digit vs 10 templates, VMAC (`sw/app/selftest`) | 38,652 | 29,875 | 1.29× |
 | 64-element INT8 dot product, VMAC | 398,908 | 299,308 | 1.33× |
-| Single-instruction loops, 1,000 iterations | 20,002 – 21,001 | 23,010 – 25,013 | 0.80 – 0.87× |
 
-All values are cycles. On a layer this small, bus transfers dominate the accelerator's time. In the single-instruction loops the compiler folds the software side's constant arithmetic away, so they measure loop overhead rather than arithmetic.
-
-### How these numbers were measured
+### Setup
 
 | | |
 |---|---|
-| Hardware model | NEORV32 v1.12.9 with the board's configuration (`rtl/top/neurisa_soc.vhd`), NeurISA Verilog CFU and accelerator; GHDL 4.1 converts NEORV32 to a netlist, Verilator 5 simulates the whole SoC cycle by cycle (`sim/run_soc.sh`) |
-| Software | xPack `riscv-none-elf-gcc` 15.2, `-Os`, NEORV32's build flags (`sim/build_fw.sh`, the app makefiles) |
-| Timing | the firmware's own `mcycle` reads around each layer, printed over the UART |
-| Correctness | each run's logits are compared with the integer model from `sw/tools/train_mnist.py` |
-| Reproduce | `sim/run_mnist.sh` (about 8 minutes) or `make sim-mnist`; `FAST_MUL=1 sim/run_mnist.sh` for the DSP-multiplier row; on the board, `make mnist` and upload the binary |
-| Logs | [`docs/results/mnist_board.log`](docs/results/mnist_board.log), [`docs/results/mnist_fast_multiplier.log`](docs/results/mnist_fast_multiplier.log); the other runs are in [`docs/results/`](docs/results/) |
+| Platform | NEORV32 v1.12.9 in the board's configuration with the NeurISA CFU and accelerator; cycle-accurate simulation of the whole SoC (GHDL + Verilator) |
+| Compiler | xPack `riscv-none-elf-gcc` 15.2, `-Os` |
+| Logs | [`mnist_board.log`](docs/results/mnist_board.log), [`mnist_fast_multiplier.log`](docs/results/mnist_fast_multiplier.log), [all runs](docs/results/) |
 
 ---
 
@@ -176,8 +164,6 @@ flowchart TB
 | `VSCALE` | I | `010` | — | rd[i] = (rs1[i] · imm[7:0]) >> 8 | 1 |
 | `VSHIFT` | I | `011` | — | rd[i] = rs1[i] >> imm[2:0], arithmetic | 1 |
 
-I-type `funct3` `1xx` is reserved: the CFU never signals completion and NEORV32 raises an illegal-instruction exception. Full specification: [`docs/isa_spec.md`](docs/isa_spec.md). C intrinsics: [`sw/lib/neurisa_intrinsics.h`](sw/lib/neurisa_intrinsics.h).
-
 ### CFU datapath
 
 ```mermaid
@@ -241,16 +227,12 @@ flowchart LR
     class CONV,CTRL ext
 ```
 
-The CPU writes weights, biases and the input feature map through the data registers, writes the layer shape and options, sets START, polls DONE (or takes the interrupt) and reads the output feature map back. One layer covers any number of input and output channels up to the buffer sizes, stride 1 to 3, and optionally fuses 2×2 pooling.
-
 | | |
 |---|---|
 | Arithmetic | INT8 × INT8 → INT32 accumulate over all input channels; `y = act(sat8((acc + bias) >> shift))` |
 | Throughput | one 3×3 patch every 22 cycles with one input channel, 27 cycles per patch and channel with several |
 | Driver | `sw/lib/neurisa_cnn.c`: `neurisa_conv2d(..., NEURISA_MODE_CFS_ACCEL)` |
 | Register map | [`docs/isa_spec.md`](docs/isa_spec.md#7-cnn-accelerator-cfs-register-map) |
-
-The engine computes a patch's nine MACs in one cycle but loads the patch one byte per cycle, so patch loading sets the throughput. A line buffer that reuses rows between neighbouring positions is the next step.
 
 ---
 
@@ -267,23 +249,19 @@ The engine computes a patch's nine MACs in one cycle but loads the patch one byt
 | Vitis HLS kernel, C simulation: 300 random layers and the MNIST network | g++ | 300 / 300 match; MNIST logits bit-exact, 20 / 20 |
 | Earlier VHDL design in Vivado: CFU testbench, CFS register testbench | Vivado xsim | 8 / 8, 9 / 9 pass (waveforms: [CFU](docs/waveforms/cfu_pipeline.jpeg), [CFS](docs/waveforms/bus_cnn_activity.jpeg)) |
 
-The logs of these runs are in [`docs/results/`](docs/results/). Run the Verilog testbenches with `sim/run_tests.sh` (Icarus) or, after creating the Vivado project, `vivado -mode batch -source vivado/sim.tcl` (xsim). Each prints `ALL TESTS PASSED`.
-
-Porting to Verilog and integrating the accelerator also fixed bugs in the earlier code:
-
-| Area | Problem | Fix |
-|---|---|---|
-| Layer controller | read addresses were advanced in the same cycle as data was taken, so weights and pixels landed one position late | streaming reads with a fixed one-cycle latency |
-| Layer controller | weight and pixel reads shared one address space with no way to tell them apart | separate weight and feature read ports |
-| Layer controller | with pooling, the controller sent one pixel to the 2×2 pool engine and waited for four forever | traversal over pooled positions, four convolutions per window |
-| Driver | accelerator registers addressed at an old NEORV32 CFS address | `NEORV32_CFS->REG[]` (0xFFEB0000) |
-| Driver | convolution and dense layers read `CNN_STATUS(15)` as the VDOT sum, which returns the stored bias | use the value VDOT returns |
-
 ---
 
 ## 🔬 FPGA implementation
 
-These results are from the earlier Vivado 2025.1 build, which held NEORV32 and the VHDL CFU (functionally identical to `neurisa_cfu.v`) and NEORV32's template CFS. The accelerator was not in that build. Reports: [`docs/results/vivado_earlier_build/`](docs/results/vivado_earlier_build/).
+| | |
+|---|---|
+| Design | NEORV32 + VHDL CFU, without the CNN accelerator |
+| Device | xc7z045ffg900-2 on the ZC706 |
+| Tool | Vivado 2025.1 |
+| Clock | 50 MHz; setup slack +11.082 ns, 0 of 7,075 endpoints failing; hold slack +0.087 ns |
+| Worst path | register file (RAMB36) to the CFU result register, 8.743 ns |
+| On-chip power | 0.334 W: 0.207 W static, 0.127 W dynamic |
+| Reports | [`docs/results/vivado_earlier_build/`](docs/results/vivado_earlier_build/) |
 
 | Resource | Used | Available | Utilisation |
 |---|---:|---:|---:|
@@ -292,36 +270,15 @@ These results are from the earlier Vivado 2025.1 build, which held NEORV32 and t
 | Block RAM tiles, 36 Kb | 34 | 545 | 6.24 % |
 | DSP48E1 | 0 | 900 | 0.00 % |
 
-| | |
-|---|---|
-| Device | xc7z045ffg900-2 on the ZC706 |
-| Clock | 50 MHz; setup slack +11.082 ns, 0 of 7,075 endpoints failing; hold slack +0.087 ns |
-| Worst path | register file (RAMB36) to the CFU result register, 8.743 ns |
-| On-chip power | 0.334 W: 0.207 W static, 0.127 W dynamic |
-
-To build the current design with the accelerator, run `vivado -mode batch -source vivado/neurisa_zc706.tcl`. The project is created in `vivado/build/` and the reports go to `vivado/reports/`, including a hierarchical utilisation report with the accelerator's share.
-
 ---
 
-## 🧩 Vitis HLS version of the convolution layer
+## 🧩 Vitis HLS convolution layer
 
-`hls/` holds a Vitis HLS implementation of the convolution layer the MNIST network uses: 3×3 kernel, stride 1, ReLU, optional 2×2 max-pooling, with the accelerator's arithmetic. It has AXI4 master ports for the tensors and an AXI4-Lite control interface, so the exported IP can go into a Vivado block design. The SoC uses the RTL accelerator; the HLS kernel is a separate, standalone IP of the same layer.
-
-| File | |
+| | |
 |---|---|
-| `hls/cnn_conv3x3.cpp` | kernel: local buffers, feature map partitioned 3 × 3 so a whole window is read at once; the channel loop is pipelined for nine MACs per cycle (II = 1 target) |
-| `hls/cnn_conv3x3_tb.cpp` | C testbench: 300 random layers, plus the MNIST network's logits |
-| `hls/run_hls.tcl` | C simulation, C synthesis for xc7z045ffg900-2 at 100 MHz, export to the Vivado IP catalog |
-
-| Status | |
-|---|---|
-| C simulation, run with g++ | passes: 300 / 300 random layers, MNIST logits bit-exact on 20 / 20 digits ([log](docs/results/hls_csim.log)) |
-| C synthesis, IP export | produced by `hls/run_hls.tcl` in `cnn_conv3x3_hls/`; the synthesis report is copied to `hls/reports/` |
-
-```bash
-vitis-run --mode hls --tcl hls/run_hls.tcl      # Vitis 2025.1, from the repository root
-vitis_hls -f hls/run_hls.tcl                    # Vitis HLS 2024.2 or older
-```
+| Kernel | `hls/cnn_conv3x3.cpp`: 3×3 convolution, ReLU, 2×2 max-pool; AXI4 master and AXI4-Lite interfaces |
+| Target | xc7z045ffg900-2 at 100 MHz (`hls/run_hls.tcl`) |
+| C simulation (g++) | 300 / 300 random layers match; MNIST logits bit-exact on 20 / 20 digits ([log](docs/results/hls_csim.log)) |
 
 ---
 
@@ -335,6 +292,7 @@ vitis_hls -f hls/run_hls.tcl                    # Vitis HLS 2024.2 or older
 | Testbenches in Icarus Verilog | `sim/run_tests.sh` or `make tests` |
 | Firmware | `make selftest`, `make mnist`, `make bench` → `sw/app/<app>/neorv32_exe.bin` |
 | Run on the board | program the bitstream, press GPIO_SW_CENTER, `python upload_uart.py COM4 sw/app/mnist_demo/neorv32_exe.bin` (19,200 baud) |
+| UART wiring | USB-UART adapter on PMOD1 (J58): pin 1 FPGA TX, pin 2 FPGA RX, pin 5 GND |
 | MNIST on the simulated SoC | `sim/run_mnist.sh` or `make sim-mnist`; add `FAST_MUL=1` for the DSP-multiplier comparison |
 | Any program on the simulated SoC | `sim/run_soc.sh <program.bin>` |
 | Retrain and re-export the model | `python3 sw/tools/train_mnist.py <mnist package>/src/digits sw/app/mnist_demo/mnist_model.h` |
@@ -347,8 +305,6 @@ vitis_hls -f hls/run_hls.tcl                    # Vitis HLS 2024.2 or older
 | Vitis 2025.1 | the HLS kernel (`hls/run_hls.tcl`) |
 | Icarus Verilog 12, GHDL ≥ 4.1, Verilator ≥ 5 | open-source simulation |
 | Python 3 with NumPy | model training, image tools |
-
-The board needs a USB-UART adapter on PMOD1 (J58): pin 1 is FPGA TX, pin 2 is FPGA RX, pin 5 is ground.
 
 ---
 
