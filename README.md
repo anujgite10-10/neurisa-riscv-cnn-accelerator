@@ -87,7 +87,6 @@ width="92%">
 |---|---|
 | Platform | NEORV32 v1.12.9 in the board's configuration with the NeurISA CFU and accelerator (GHDL + Verilator) |
 | Compiler | xPack `riscv-none-elf-gcc` 15.2, `-Os` |
-| Logs | [`mnist_board.log`](docs/results/mnist_board.log), [`mnist_fast_multiplier.log`](docs/results/mnist_fast_multiplier.log), [all runs](docs/results/) |
 
 ---
 
@@ -169,7 +168,7 @@ flowchart TB
 ### CFU datapath
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328", "lineColor": "#57606a", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328","lineColor": "#ffffff", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
 flowchart LR
     OPS["<b>rs1 · rs2 · imm</b><br/>four INT8 lanes"]
     DEC["<b>Decode</b><br/>type · funct3 · funct7<br/>→ one-hot op select"]
@@ -208,7 +207,7 @@ flowchart LR
 ## 🧱 CNN accelerator
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328", "lineColor": "#57606a", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#ffffff", "primaryTextColor": "#1f2328", "primaryBorderColor": "#1f2328","lineColor": "#ffffff", "edgeLabelBackground": "#eaeef2", "tertiaryColor": "#f6f8fa"}}}%%
 flowchart LR
     BUSIF["<b>CFS bus</b><br/>registers"] --> WB["Weight buffer<br/>4 KB"]
     BUSIF --> FB["Feature buffer<br/>8 KB"]
